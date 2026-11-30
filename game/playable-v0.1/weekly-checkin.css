@@ -292,6 +292,49 @@
   opacity: 0.73;
   filter: saturate(0.75);
 }
+
+/* D: unopened paper parcels conceal rewards; only today's parcel is active. */
+.weekly-parcel {
+  position:absolute; z-index:4; top:20%; left:0; width:100%; height:78%;
+  pointer-events:none; perspective:600px;
+}
+.weekly-parcel-art {
+  position:absolute; inset:0; transform-origin:50% 55%; transform-style:preserve-3d;
+}
+.weekly-parcel-image,.weekly-paper-piece {
+  position:absolute; inset:0; width:100%; height:100%; object-fit:fill; pointer-events:none;
+}
+.weekly-paper-piece { opacity:0; transform-origin:50% 50%; backface-visibility:hidden; }
+.weekly-paper-top { clip-path:polygon(0 0,100% 0,50% 50%); }
+.weekly-paper-right { clip-path:polygon(100% 0,100% 100%,50% 50%); }
+.weekly-paper-bottom { clip-path:polygon(0 100%,100% 100%,50% 50%); }
+.weekly-paper-left { clip-path:polygon(0 0,50% 50%,0 100%); }
+.weekly-gift-twine {
+  position:absolute; inset:0; width:100%; height:100%; overflow:visible;
+  filter:drop-shadow(0 .6px .6px #73462460);
+}
+.weekly-gift-twine .strand { stroke:#a4502b; stroke-width:2; fill:none; stroke-linecap:round; stroke-linejoin:round; }
+.weekly-gift-twine .strand-light { stroke:#d99b64; stroke-width:.55; fill:none; stroke-linecap:round; }
+.weekly-gift-twine > g { transform-box:view-box; transform-origin:50% 52%; }
+.weekly-checkin-day.future .weekly-parcel { opacity:.86; filter:saturate(.7); }
+.weekly-checkin-day-seven .weekly-parcel { width:36%; left:32%; height:80%; top:18%; }
+.weekly-parcel.is-ready::before {
+  content:""; position:absolute; inset:8% 0 -3%;
+  background:radial-gradient(ellipse,rgba(255,214,120,.3),transparent 72%);
+}
+.weekly-parcel.is-ready .weekly-parcel-art { animation:weekly-parcel-ready 3s ease-in-out infinite; }
+@keyframes weekly-parcel-ready { 0%,75%,100% { transform:translateY(0); } 84% { transform:translateY(-2px); } 92% { transform:translateY(0); } }
+.weekly-checkin-day.current:focus-visible { outline:2px solid #a86636; outline-offset:-3px; border-radius:9px; }
+.weekly-gift-opening .weekly-checkin-reward-icons,.weekly-gift-opening .weekly-checkin-claimed-mark { visibility:hidden; }
+.weekly-gift-opening.weekly-gift-revealed .weekly-checkin-reward-icons { visibility:visible; }
+.weekly-gift-opening .weekly-checkin-reward-icons { opacity:1; filter:none; }
+.weekly-gift-glow {
+  position:absolute; inset:13% -10% 0; z-index:-1; opacity:0; pointer-events:none;
+  background:radial-gradient(ellipse,#fff1bdcf,#ffdfa64d 43%,transparent 72%);
+}
+.weekly-gift-flying { position:fixed; z-index:20; object-fit:contain; pointer-events:none; filter:drop-shadow(0 2px 4px #80532666); }
+.weekly-gift-destination { position:absolute; left:15%; top:85%; width:32px; height:32px; transform:translateX(-50%); object-fit:contain; pointer-events:none; }
+@media(prefers-reduced-motion:reduce) { .weekly-parcel.is-ready .weekly-parcel-art { animation:none; } }
 .weekly-checkin-claimed-mark {
   position: absolute;
   bottom: -2%;

@@ -8,7 +8,7 @@ const app = readFileSync(resolve(root, 'app.js'), 'utf8');
 const progression = read('progression'), orders = read('orders').orders;
 const state = { progressionConfig: progression, ordersConfig: { orders }, generatorMaterialConfig: read('generator-materials'),
   claimedOrderProgressPacks: [], completedOrderIds: [], chapterOrderCounts: {}, visibleOrders: [], renovationChoices: {},
-  regularCustomerGifts: { version: 1, assignment: null }, rewardItems: [], giftPacks: [], giftBoxStates: {}, storedGiftBoxStates: {}, board: [],
+  regularCustomerGifts: { version: 2, assignment: null }, rewardItems: [], giftPacks: [], giftBoxStates: {}, storedGiftBoxStates: {}, board: [],
   coins: 0, coinsEarned: 0, completedOrders: 0, generatorLineOrderCounts: {}, tutorialStep: 3 };
 const c = createContext({ state, byId: new Map(read('items').items.map(item => [item.id,item])), GIFT_PACKS: {},
   BONUS_COIN_PREFIX: 'bonus_coin_', BONUS_COIN_VALUES: [0,10,30,80,250],
@@ -24,7 +24,7 @@ c.byId.set('bonus_ruby_01',{id:'bonus_ruby_01',type:'bonus_ruby'});
 for (const item of c.buildConfiguredGeneratorMaterialItems(state.generatorMaterialConfig)) c.byId.set(item.id,item);
 for (const pack of progression.orderProgressPacks) c.GIFT_PACKS[pack.id]={...pack,orderProgress:true,rewards:[{type:'coins',amount:pack.coinAmount},{type:'rubies',amount:pack.rubyQuantity},{type:'mapped_material',quantity:pack.materialQuantity}]};
 runInContext(readFileSync(resolve(root,'regular-customer-gifts.js'),'utf8'),c);
-const reset=()=> {Object.assign(state,{claimedOrderProgressPacks:[],completedOrderIds:[],chapterOrderCounts:{},visibleOrders:[],renovationChoices:{},regularCustomerGifts:{version:1,assignment:null},rewardItems:[],giftPacks:[],giftBoxStates:{},storedGiftBoxStates:{},completedOrders:0});c.owned=new Set(['mill']);c.blocked.clear();};
+const reset=()=> {Object.assign(state,{claimedOrderProgressPacks:[],completedOrderIds:[],chapterOrderCounts:{},visibleOrders:[],renovationChoices:{},regularCustomerGifts:{version:2,assignment:null},rewardItems:[],giftPacks:[],giftBoxStates:{},storedGiftBoxStates:{},completedOrders:0});c.owned=new Set(['mill']);c.blocked.clear();};
 const json=value=>JSON.parse(JSON.stringify(value));
 const first=progression.orderProgressPacks[0];
 state.visibleOrders=['order_ch1_guide_mill_lubing'];
@@ -48,6 +48,7 @@ Object.assign(c, { activeStoryChapter:()=>1,currentOrderCoinReward:()=>20,
  removeItems:(id,n)=>{for(let i=0;i<n;i++)state.board[state.board.indexOf(id)]=null;},
  recordActivity(){},recordGeneratorOrderProgress(){},showCoinBurst(){},recordRecentOrder(){},recordCaravanRenownOrder(){},syncGeneratorProgressRewards(){},keeper(){},syncVisibleOrders(){},syncCaravanRenownOrders(){},render(){},toast(){},maybePromptRepairGuide(){},historicalNoteForOrder:()=>null,
  saveState:()=>{c.saved=json(state);},
+ guestPresentationPosition:()=>1,queueGuestDeparture:()=>{},playSfx(){},
  showRegularCustomerGiftReceived:pack=>{assert.ok(c.saved.claimedOrderProgressPacks.includes(pack.id),'Receipt saved before visual feedback');assert.deepEqual(c.saved.rewardItems,json(state.rewardItems),'Contents saved before visual feedback');},
  els:{orderDetailModal:{open:false}} });
 load('completeOrder');
@@ -55,10 +56,22 @@ const id=assigned.assignment.orderId, order=c.getOrder(id);
 state.board=Array(49).fill('bonus_ruby_01');let offset=0;for(const d of order.demand)for(let i=0;i<d.quantity;i++)state.board[offset++]=d.itemId;
 const expected=c.orderProgressGiftOutputs(c.GIFT_PACKS[first.id]);
 c.completeOrder(id);
-assert.deepEqual(json(state.claimedOrderProgressPacks),[first.id]);assert.equal(state.rewardItems.reduce((n,e)=>n+e.quantity,0),expected.length);
+assert.deepEqual(json(state.claimedOrderProgressPacks),[],'Delivery leaves the gift unopened');
+assert.equal(state.rewardItems.length,0,'Delivery must not silently collect the gift');
+assert.equal(state.regularCustomerGifts.assignment.served,true);
+assert.equal(c.saved.regularCustomerGifts.assignment.served,true,'Waiting guest saved before feedback');
+const pending=json(state.regularCustomerGifts);
+state.regularCustomerGifts=c.normalizeRegularCustomerGifts(pending);
+c.syncRegularCustomerGifts();
+assert.deepEqual(json(state.regularCustomerGifts.assignment),pending.assignment,'Served guest survives reload without its completed order in the queue');
 assert.equal(state.coins,20);assert.equal(state.completedOrders,1);assert.equal(state.board.filter(x=>x===null).length,offset,'Only order foods leave a full board');
-assert.deepEqual(c.saved.claimedOrderProgressPacks,[first.id]);assert.deepEqual(c.saved.rewardItems,json(state.rewardItems),'Contents and receipt saved together');
+assert.deepEqual(c.saved.claimedOrderProgressPacks,[]);assert.deepEqual(c.saved.rewardItems,[]);
 const afterDelivery=json(state);c.completeOrder(id);assert.deepEqual(json(state),afterDelivery,'Rapid duplicate delivery cannot pay twice');
+assert.equal(c.collectRegularCustomerGift(id),true,'Player tap opens the gift');
+assert.deepEqual(json(state.claimedOrderProgressPacks),[first.id]);
+assert.equal(state.rewardItems.reduce((n,e)=>n+e.quantity,0),expected.length);
+assert.deepEqual(c.saved.rewardItems,json(state.rewardItems),'Pieces and receipt saved together on collection');
+const collected=json(state);assert.equal(c.collectRegularCustomerGift(id),false);assert.deepEqual(json(state),collected,'Rapid repeated gift taps cannot pay twice');
 assert.equal(c.grantRegularCustomerGift(first.id),false,'A claimed gift never pays again');
 // Migration pays only already-earned unclaimed legacy gifts and preserves all
 // held variants (bag, board, storage), even when their old receipt is missing.
@@ -86,4 +99,4 @@ const html=readFileSync(resolve(root,'index.html'),'utf8');
 assert.ok(!html.includes('data-open-order-gifts')&&!html.includes('data-activity-mode'));
 assert.ok(!app.includes('function claimOrderProgressPack('));
 assert.ok(app.includes('regularCustomerGifts: state.regularCustomerGifts'));
-console.log('Regular gifts: 12 occasions/budgets, producer gates, returning guests, sticky/reload/cross-chapter assignment, full-board actual delivery, duplicate protection, and all legacy inventory variants passed.');
+console.log('Regular gifts: 12 occasions/budgets, producer gates, returning guests, sticky/reload/cross-chapter assignment, full-board delivery then explicit collection, pending-guest reload, duplicate protection, and all legacy inventory variants passed.');
