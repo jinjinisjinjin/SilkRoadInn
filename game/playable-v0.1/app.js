@@ -4126,6 +4126,7 @@ function bindEvents() {
   els.sevenDayActivityBtn?.addEventListener("click", () => openActivity());
   document.querySelector("#activityModal")?.addEventListener("click", handleActivityClick);
   els.bagBtn.addEventListener("click", openBag);
+  bindBagBackdropDismiss();
   els.stationBtn.addEventListener("click", handleStationButton);
   els.boardReturnBtn.addEventListener("click", () => switchPage("board"));
   els.innKitchenBtn?.addEventListener("click", () => switchPage("board"));
@@ -11488,6 +11489,35 @@ async function sellSelected() {
 function openBag() {
   renderBag();
   els.bagModal.showModal();
+}
+
+function bindBagBackdropDismiss() {
+  const dialog = els.bagModal;
+  let outsidePress = null;
+  const outsidePanel = event => {
+    const rect = dialog.querySelector(".bag-modal-inner").getBoundingClientRect();
+    return event.clientX < rect.left || event.clientX > rect.right
+      || event.clientY < rect.top || event.clientY > rect.bottom;
+  };
+  // Both ends must be outside: scrolling or dragging out of the panel should
+  // never dismiss it. Closing on click also prevents a tap reaching the board.
+  dialog.addEventListener("pointerdown", event => {
+    outsidePress = event.isPrimary && event.button === 0
+      && event.target === dialog && outsidePanel(event) ? event.pointerId : null;
+  }, true);
+  dialog.addEventListener("pointerup", event => {
+    if (event.pointerId !== outsidePress || !outsidePanel(event)) outsidePress = null;
+  }, true);
+  dialog.addEventListener("pointercancel", () => { outsidePress = null; }, true);
+  dialog.addEventListener("close", () => { outsidePress = null; });
+  dialog.addEventListener("click", event => {
+    const dismiss = outsidePress !== null && event.target === dialog && outsidePanel(event);
+    outsidePress = null;
+    if (!dismiss) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dialog.close();
+  });
 }
 
 function openStorage() {
