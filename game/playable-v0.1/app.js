@@ -744,7 +744,7 @@ const state = {
   generatorLineOrderCounts: {},
   claimedGeneratorProgressRewards: [],
   claimedOrderProgressPacks: [],
-  regularCustomerGifts: { version: 1, assignment: null },
+  regularCustomerGifts: { version: 2, assignment: null },
   claimedChapterRewards: [],
   coinsEarned: 0,
   storyFlags: {},
@@ -3241,7 +3241,7 @@ function defaultState() {
     generatorLineOrderCounts: emptyGeneratorLineOrderCounts(),
     claimedGeneratorProgressRewards: [],
     claimedOrderProgressPacks: [],
-    regularCustomerGifts: { version: 1, assignment: null },
+    regularCustomerGifts: { version: 2, assignment: null },
     claimedChapterRewards: [],
     coinsEarned: 0,
     storyFlags: {},
@@ -7727,20 +7727,17 @@ function canCompleteOrder(order) {
 function renderOrders() {
   // Keep waiting guests and their input targets mounted until the card's
   // contents or missing-food counts actually change.
-  const renderKey = JSON.stringify(state.visibleOrders.map(orderId => {
+  const entries = orderPresentationEntries();
+  const renderKey = JSON.stringify(entries.map(({ orderId, served, departure }) => {
     const order = getOrder(orderId);
-    return order && [order.id, currentOrderCoinReward(order),
+    return order && [order.id, Boolean(served), departure?.startsAt, currentOrderCoinReward(order),
       state.caravanRenown?.markedOrderIds?.includes(order.id) === true, regularCustomerGiftForOrder(order.id)?.id,
       order.demand.map(demand => Math.max(0, demand.quantity - countItem(demand.itemId)))];
   }));
   if (els.orders.dataset.renderKey === renderKey) return;
   els.orders.dataset.renderKey = renderKey;
   els.orders.innerHTML = "";
-  const orderedOrderIds = state.visibleOrders
-    .map((orderId, index) => ({ orderId, index, ready: canCompleteOrder(getOrder(orderId)) }))
-    .sort((left, right) => Number(right.ready) - Number(left.ready) || left.index - right.index)
-    .map((entry) => entry.orderId);
-  orderedOrderIds.forEach((orderId) => {
+  entries.forEach(({ orderId, served, departure }) => {
     const order = getOrder(orderId);
     if (!order) return;
     const demandStates = order.demand
@@ -7752,14 +7749,25 @@ function renderOrders() {
         return { demand, item, owned, missing };
       })
       .filter(Boolean);
-    const canComplete = canCompleteOrder(order);
+    const canComplete = !served && canCompleteOrder(order);
     const hasRenownMark = state.caravanRenown?.markedOrderIds?.includes(order.id) === true;
     const card = document.createElement("article");
     card.className = `order-card ${canComplete ? "ready" : ""} ${hasRenownMark ? "renown-order" : ""}`;
-    card.tabIndex = 0;
-    card.setAttribute("role", "button");
+    card.dataset.orderId = orderId;
+    if (!served) {
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+    }
+    if (served) card.classList.add("guest-served");
+    if (departure) {
+      card.classList.add("guest-departing");
+      card.style.setProperty("--guest-leave-delay", `${Math.max(-departure.duration, departure.startsAt - performance.now())}ms`);
+      card.style.setProperty("--guest-leave-duration", `${departure.duration}ms`);
+    }
     const customerGift = regularCustomerGiftForOrder(order.id);
-    card.setAttribute("aria-label", `${order.npcName}订单详情${customerGift ? "，附熟客回礼" : ""}`);
+    card.setAttribute("aria-label", served
+      ? `${order.npcName}${departure ? "正在离开" : "，回礼待拆"}`
+      : `${order.npcName}订单详情${customerGift ? "，附熟客回礼" : ""}`);
 
     const npcImg = document.createElement("img");
     npcImg.className = "npc-avatar";
@@ -7780,18 +7788,20 @@ function renderOrders() {
     }
 
     if (customerGift) {
+      card.classList.add("has-customer-gift");
       const gift = document.createElement("button");
       gift.type = "button";
-      gift.className = "regular-customer-gift";
-      gift.setAttribute("aria-label", `查看${regularCustomerGiftLabel(customerGift)}`);
-      gift.title = "熟客回礼";
+      gift.className = `regular-customer-gift${served ? " is-ready" : ""}`;
+      gift.setAttribute("aria-label", `${served ? "拆开" : "查看"}${regularCustomerGiftLabel(customerGift)}`);
+      gift.title = served ? "拆开回礼" : "熟客回礼";
       gift.innerHTML = '<img src="./assets/ui/order_gift_coffer_v1.png" alt="" />';
       gift.addEventListener("click", event => {
         event.stopPropagation();
-        openRegularCustomerGiftPreview(order.id);
+        if (served) collectRegularCustomerGift(order.id);
+        else openRegularCustomerGiftPreview(order.id);
       });
       gift.addEventListener("keydown", event => event.stopPropagation());
-      reward.append(gift);
+      card.append(gift);
     }
 
     const foods = document.createElement("div");
@@ -7848,10 +7858,12 @@ function renderOrders() {
     tray.src = "./assets/order_tray_approved_front.png";
     tray.alt = "";
 
-    card.append(npcImg, reward, foods, tray, deliver);
-    card.addEventListener("click", () => openOrderDetail(order.id));
+    card.append(npcImg, tray);
+    if (departure?.withFood) card.append(foods);
+    if (!served) card.append(reward, foods, deliver);
+    card.addEventListener("click", () => { if (!served) openOrderDetail(order.id); });
     card.addEventListener("keydown", (event) => {
-      if (event.target !== card || (event.key !== "Enter" && event.key !== " ")) return;
+      if (served || event.target !== card || (event.key !== "Enter" && event.key !== " ")) return;
       event.preventDefault();
       openOrderDetail(order.id);
     });
@@ -8481,6 +8493,7 @@ function weeklyCheckinRewardItem(entry) {
 
 function renderWeeklyCheckin() {
   if (!els.weeklyCheckinModal || !els.weeklyCheckinGrid) return;
+  if (weeklyCheckinOpeningIsMounted()) return;
   if (syncWeeklyCheckinRound()) saveState();
   const claimedDays = state.weeklyCheckinClaimedDays;
   const claimable = canClaimWeeklyCheckin();
@@ -8496,31 +8509,39 @@ function renderWeeklyCheckin() {
   });
 
   WEEKLY_CHECKIN_REWARDS.forEach((_, index) => {
-    const reward = weeklyRewardForDay(index);
     const day = document.createElement("article");
     day.className = "weekly-checkin-day";
+    day.dataset.checkinDay = String(index);
     if (index === todayIndex) day.classList.add("is-today");
     if (index === 6) day.classList.add("weekly-checkin-day-seven");
     if (index < claimedDays) day.classList.add("claimed");
     else if (index === currentIndex) day.classList.add("current");
     else day.classList.add("future");
-    if (index === currentIndex) {
-      day.tabIndex = 0;
-      day.setAttribute("role", "button");
-      day.setAttribute("aria-label", `领取第${index + 1}日奖励：${reward.label}`);
-    } else {
-      day.setAttribute("aria-label", `第${index + 1}日奖励：${reward.label}`);
-    }
-
     const dayLabel = document.createElement("small");
     dayLabel.className = "weekly-checkin-day-label";
     dayLabel.textContent = index === todayIndex ? "今日" : `第${index + 1}日`;
+    if (day.classList.contains("future") || index === currentIndex) {
+      // Prize contents are only resolved on collection. Unopened parcels do
+      // not expose future food substitutions or reward labels.
+      if (index === currentIndex) {
+        day.tabIndex = 0;
+        day.setAttribute("role", "button");
+        day.setAttribute("aria-label", `拆开第${index + 1}日礼包`);
+      } else day.setAttribute("aria-label", `第${index + 1}日，尚未揭晓`);
+      day.append(dayLabel, createWeeklyCheckinParcel(index === currentIndex));
+      rows[Math.min(2, Math.floor(index / 3))].append(day);
+      return;
+    }
+    const reward = weeklyRewardForDay(index);
+    day.setAttribute("aria-label", `第${index + 1}日奖励：${reward.label}`);
+
     const icons = document.createElement("div");
     icons.className = "weekly-checkin-reward-icons";
     const appendRewardIcon = (src, name, quantity, directCoins = false, coinItem = false, foodItem = false) => {
       const unit = document.createElement("span");
       unit.className = "weekly-checkin-reward-unit";
       if (directCoins || coinItem) unit.classList.add("is-coin");
+      if (directCoins) unit.classList.add("is-direct-coin");
       if (foodItem) unit.classList.add("is-food");
       const icon = document.createElement("img");
       icon.src = src;
@@ -8563,7 +8584,7 @@ function renderWeeklyCheckin() {
   if (els.weeklyCheckinClaim) {
     els.weeklyCheckinClaim.disabled = !claimable;
     els.weeklyCheckinClaim.textContent = claimable
-      ? "领取"
+      ? "拆开今日礼"
       : claimedDays >= 7 ? "本轮已领" : "今日已领";
   }
   if (els.weeklyCheckinHint) {
@@ -8589,6 +8610,7 @@ function claimWeeklyCheckin() {
     return;
   }
   const rewardIndex = state.weeklyCheckinClaimedDays;
+  const opening = captureWeeklyCheckinParcel(rewardIndex);
   const reward = weeklyRewardForDay(rewardIndex);
   state.weeklyCheckinRewardReceipts ??= {};
   state.weeklyCheckinRewardReceipts[`${state.weeklyCheckinRound}:${rewardIndex}`] = reward;
@@ -8600,11 +8622,14 @@ function claimWeeklyCheckin() {
   state.coinsEarned += reward.coins ?? 0;
   state.weeklyCheckinClaimedDays += 1;
   state.weeklyCheckinLastClaimDay = currentLocalDayKey();
+  // Commit the complete reward and its receipt before any visual effect.
+  // Reloading or closing mid-animation must never replay the payout.
+  saveState();
   playSfx("coin");
   render();
   renderWeeklyCheckin();
-  saveState();
-  toast(`第${rewardIndex + 1}日行程礼已收入行囊${reward.coins ? `，另到账${reward.coins}铜钱` : ""}。`);
+  if (opening) playWeeklyCheckinOpening(opening);
+  else toast("奖励已领取");
 }
 
 function isCaravanRenownOrderCandidate(order) {
@@ -10299,11 +10324,13 @@ function pickGeneratedItem() {
 
 function completeOrder(orderId) {
   const order = getOrder(orderId);
-  if (!order || !state.visibleOrders.includes(orderId)) return;
+  if (!order || !state.visibleOrders.includes(orderId)
+    || servedRegularCustomerGift()?.orderId === orderId || departingGuests.has(orderId)) return;
   for (const demand of order.demand) {
     if (countItem(demand.itemId) < demand.quantity) return;
   }
   const customerGift = regularCustomerGiftForOrder(orderId);
+  const guestPosition = guestPresentationPosition(orderId);
   const chapter = activeStoryChapter();
   const firstClear = !state.completedOrderIds.includes(order.id);
   const coinReward = currentOrderCoinReward(order);
@@ -10321,7 +10348,13 @@ function completeOrder(orderId) {
   if (firstClear) {
     state.completedOrderIds.push(order.id);
   }
-  const giftGranted = customerGift && grantRegularCustomerGift(customerGift.id);
+  if (customerGift) {
+    state.regularCustomerGifts.assignment = {
+      packId: customerGift.id, orderId, served: true, position: guestPosition,
+    };
+  } else {
+    queueGuestDeparture(orderId, guestPosition);
+  }
   recordRecentOrder(order.id);
   recordCaravanRenownOrder(order);
   syncGeneratorProgressRewards({ announce: true });
@@ -10341,7 +10374,6 @@ function completeOrder(orderId) {
   if (firstClear && historicalNoteForOrder(orderId)) {
     toast("已收录一则路上见闻，可在剧情回顾中阅读。");
   }
-  if (giftGranted) showRegularCustomerGiftReceived(customerGift);
   maybePromptRepairGuide();
 }
 

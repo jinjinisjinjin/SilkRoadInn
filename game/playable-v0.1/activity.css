@@ -77,7 +77,7 @@
 .customer-gift-received:not([hidden]) {
   position:fixed; inset:0; z-index:120; display:grid; place-items:center;
   pointer-events:none; background:rgba(39,27,18,.68);
-  animation:customer-gift-receive 1.25s ease both;
+  animation:customer-gift-receive 1.8s ease both;
 }
 .customer-gift-received .customer-gift-stage { width:min(calc(100vw - 24px),390px); }
 @keyframes customer-gift-receive {
@@ -96,4 +96,63 @@
 @media (max-width:600px) {
   .reward-bubble .regular-customer-gift { flex-basis:24px; width:24px; height:24px; }
   #app .reward-bubble .regular-customer-gift img { width:23px; height:23px; }
+}
+
+/* The coffer belongs to the guest, rather than the coin reward label. */
+#app[data-page="board"] .order-card > .regular-customer-gift {
+  position:absolute; z-index:6; top:36px; right:0;
+  display:grid; place-items:center; width:44px; height:44px; min-height:44px;
+  padding:3px; border:0; border-radius:50%; background:transparent;
+  box-shadow:none; cursor:pointer; touch-action:manipulation;
+}
+#app[data-page="board"] .order-card > .regular-customer-gift img {
+  width:34px; height:34px; object-fit:contain; pointer-events:none;
+  filter:drop-shadow(0 2px 2px rgba(67,34,13,.4));
+}
+#app[data-page="board"] .has-customer-gift .reward-bubble { right:0; }
+@media (max-width:600px) {
+  #app[data-page="board"] .order-card > .regular-customer-gift { top:32px; }
+}
+.order-card > .regular-customer-gift.is-ready img {
+  transform-origin:50% 85%; animation:customer-gift-wait 2.8s ease-in-out infinite;
+}
+.order-card > .regular-customer-gift.is-ready::before {
+  content:""; position:absolute; z-index:-1; inset:2px; border-radius:50%;
+  background:radial-gradient(circle,rgba(255,224,147,.65),transparent 70%);
+}
+@keyframes customer-gift-wait {
+  0%,65%,100% { transform:rotate(0); }
+  72% { transform:rotate(-7deg); }
+  79% { transform:rotate(6deg); }
+  86% { transform:rotate(-3deg); }
+  93% { transform:rotate(2deg); }
+}
+#app[data-page="board"] .guest-served { cursor:default; box-shadow:none; }
+#app[data-page="board"] .guest-served:active { transform:none; }
+.guest-departing .npc-avatar {
+  transform-origin:50% 100%;
+  animation:customer-leave var(--guest-leave-duration,900ms) linear var(--guest-leave-delay,0ms) both;
+  will-change:transform,opacity;
+}
+.guest-departing .need-items {
+  animation:customer-food-receive 180ms ease-in both; pointer-events:none;
+}
+@keyframes customer-food-receive { to { transform:translateY(-12px) scale(.65); opacity:0; } }
+@keyframes customer-leave {
+  0%,14% { transform:translate(0,0) scale(1); opacity:1; }
+  30% { transform:translate(5%,-2%) scale(.98); opacity:1; }
+  44% { transform:translate(12%,-1%) scale(.95); opacity:1; }
+  58% { transform:translate(21%,-4%) scale(.92); opacity:.9; }
+  72% { transform:translate(30%,-3%) scale(.88); opacity:.7; }
+  86% { transform:translate(39%,-6%) scale(.84); opacity:.35; }
+  100% { transform:translate(48%,-5%) scale(.8); opacity:0; }
+}
+.customer-gift-destination {
+  position:absolute; left:0; right:0; bottom:16%; text-align:center;
+  color:#f5deb1; font:500 15px/1.4 "Songti SC","STSong",serif;
+}
+@media (prefers-reduced-motion:reduce) {
+  .order-card > .regular-customer-gift.is-ready img { animation:none; }
+  .guest-departing .npc-avatar { animation-name:customer-leave-reduced; }
+  @keyframes customer-leave-reduced { to { opacity:0; } }
 }

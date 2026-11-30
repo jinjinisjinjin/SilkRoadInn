@@ -4,7 +4,15 @@ function normalizeRegularCustomerGifts(value) {
   const assignment = value?.assignment;
   const valid = assignment && getOrder(assignment.orderId)
     && state.progressionConfig.orderProgressPacks.some(pack => pack.id === assignment.packId);
-  return { version: 1, assignment: valid ? { packId: assignment.packId, orderId: assignment.orderId } : null };
+  return { version: 2, assignment: valid ? {
+    packId: assignment.packId, orderId: assignment.orderId,
+    ...(assignment.served === true ? { served: true, position: Math.max(0, Math.min(20, Math.floor(Number(assignment.position) || 0))) } : {}),
+  } : null };
+}
+
+function servedRegularCustomerGift() {
+  const assignment = state.regularCustomerGifts?.assignment;
+  return assignment?.served && regularCustomerGiftForOrder(assignment.orderId) ? assignment : null;
 }
 
 function regularCustomerGiftForOrder(orderId) {
@@ -26,6 +34,9 @@ function regularCustomerGiftReady(pack) {
 function syncRegularCustomerGifts() {
   state.regularCustomerGifts ??= normalizeRegularCustomerGifts(null);
   const current = state.regularCustomerGifts.assignment;
+  // A served guest waits for the player's tap, even after reload or a chapter
+  // change. Its order is already paid; its gift has not been issued yet.
+  if (servedRegularCustomerGift()) return false;
   if (current && regularCustomerGiftForOrder(current.orderId)
     && state.visibleOrders.includes(current.orderId)
     && orderDemandLinesUnlocked(getOrder(current.orderId))) return false;
@@ -34,6 +45,7 @@ function syncRegularCustomerGifts() {
   if (!pack) return current !== null;
   const servedGuests = new Set(state.completedOrderIds.map(id => getOrder(id)?.npcId).filter(Boolean));
   const candidates = state.visibleOrders.map(getOrder).filter(order => order
+    && !departingGuests.has(order.id)
     && servedGuests.has(order.npcId) && orderDemandLinesUnlocked(order));
   if (candidates.length) {
     // One promise at a time. Unfinished gifts survive chapter changes; no
@@ -103,18 +115,89 @@ function openRegularCustomerGiftPreview(orderId) {
   modal.showModal();
 }
 
+const departingGuests = new Map();
+
+function guestPresentationPosition(orderId) {
+  return Math.max(0, [...els.orders.children].findIndex(card => card.dataset.orderId === orderId));
+}
+
+function queueGuestDeparture(orderId, position, afterGift = false) {
+  if (departingGuests.has(orderId)) return;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const delay = afterGift && !reduced ? 1050 : 0;
+  const duration = reduced ? 120 : 900;
+  const departure = { orderId, position, duration, withFood: !afterGift, startsAt: performance.now() + delay };
+  departingGuests.set(orderId, departure);
+  setTimeout(() => {
+    if (departingGuests.get(orderId) !== departure) return;
+    departingGuests.delete(orderId);
+    if (syncRegularCustomerGifts()) saveState();
+    renderOrders();
+    if (!reduced) {
+      els.orders.children[position]?.querySelector(".npc-avatar")?.animate(
+        [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }],
+        { duration: 280, easing: "ease-out" },
+      );
+    }
+  }, delay + duration);
+}
+
+function orderPresentationEntries() {
+  const pending = servedRegularCustomerGift();
+  const entries = state.visibleOrders
+    .filter(orderId => orderId !== pending?.orderId && !departingGuests.has(orderId))
+    .map((orderId, index) => ({ orderId, index, ready: canCompleteOrder(getOrder(orderId)) }))
+    .sort((a, b) => Number(b.ready) - Number(a.ready) || a.index - b.index);
+  const guests = [...departingGuests.values()].map(departure => ({ ...departure, departure, served: true }));
+  if (pending) guests.push({ ...pending, served: true });
+  guests.sort((a, b) => a.position - b.position).forEach(guest => {
+    entries.splice(Math.min(guest.position, entries.length), 0, guest);
+  });
+  return entries;
+}
+
+function collectRegularCustomerGift(orderId) {
+  const pending = servedRegularCustomerGift();
+  if (!pending || pending.orderId !== orderId) return false;
+  const pack = regularCustomerGiftForOrder(orderId);
+  const position = guestPresentationPosition(orderId);
+  if (!grantRegularCustomerGift(pack.id)) return false;
+  // Persist the pieces and the receipt together before starting any animation.
+  saveState();
+  queueGuestDeparture(orderId, position, true);
+  playSfx("click", { markSpecific: false });
+  render();
+  showRegularCustomerGiftReceived(pack);
+  return true;
+}
+
 let regularCustomerGiftFeedbackTimer;
 function showRegularCustomerGiftReceived(pack) {
   const feedback = document.querySelector("#customerGiftReceived");
   clearTimeout(regularCustomerGiftFeedbackTimer);
-  feedback.innerHTML = regularCustomerGiftContents(pack);
+  feedback.innerHTML = regularCustomerGiftContents(pack)
+    + '<span class="customer-gift-destination">已收入行囊</span>';
   feedback.setAttribute("aria-label", `${regularCustomerGiftLabel(pack)}，已收入行囊`);
   // Rewards and the receipt have already been saved. This presentation never
   // owns focus, intercepts input, or asks the player to claim the gift again.
   feedback.hidden = false;
   feedback.getAnimations().forEach(animation => { animation.currentTime = 0; });
+  const stage = feedback.querySelector(".customer-gift-stage");
+  const bag = document.querySelector("#rewardBagBtn")?.getBoundingClientRect();
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (bag && !reduced) {
+    const rect = stage.getBoundingClientRect();
+    const dx = bag.x + bag.width / 2 - (rect.x + rect.width / 2);
+    const dy = bag.y + bag.height / 2 - (rect.y + rect.height / 2);
+    stage.animate([
+      { transform: "scale(.8)", opacity: 0, offset: 0 },
+      { transform: "scale(1)", opacity: 1, offset: .16 },
+      { transform: "scale(1)", opacity: 1, offset: .65 },
+      { transform: `translate(${dx}px, ${dy}px) scale(.06)`, opacity: 0, offset: 1 },
+    ], { duration: 1800, easing: "ease-in-out", fill: "both" });
+  }
   regularCustomerGiftFeedbackTimer = setTimeout(() => {
     feedback.hidden = true;
     feedback.innerHTML = "";
-  }, 1250);
+  }, 1800);
 }

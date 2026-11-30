@@ -91,3 +91,10 @@ Huawei fault-injection cases use a separate application ID and never modify the
 formal game's save. Wider device coverage, manual export/import, production
 app identity/icons and release signing remain follow-up work. Installing a debug
 update requires the same signing key as the previous build.
+
+
+### 0.1.18 — 每日礼包与熟客回礼
+
+签到未领取日期显示纸包；点击今日礼包或底部按钮只领取一次，再播放约1.4秒开封动画。奖励与领取凭据在动画开始前保存，关闭、刷新或后台中断都不会补发或丢失奖励。系统减少动态效果时使用短淡出。已领取的旧档保留原记录与奖励内容。
+
+本轮也整合熟客交单后留礼、点击拆礼、顾客离场，以及铜币下方的回礼标。正式包仍使用正常资源，10000体力仅属于分离的手动试玩包。
