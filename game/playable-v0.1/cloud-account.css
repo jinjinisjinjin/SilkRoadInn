@@ -1,0 +1,23 @@
+.cloud-account-modal { width: min(90vw, 390px); max-height: 86dvh; padding: 0; }
+.cloud-account-inner { position: relative; padding: 24px; overflow-y: auto; max-height: 86dvh; box-sizing: border-box; }
+.cloud-account-inner h2 { margin: 0 40px 8px 0; font-size: 25px; }
+.cloud-account-status { margin: 0 0 16px; color: #745735; font-size: 14px; }
+.cloud-account-inner form { display: grid; gap: 12px; }
+.cloud-account-inner form[hidden], .cloud-account-actions[hidden], .cloud-account-conflict[hidden], .cloud-guest-option[hidden] { display: none; }
+.cloud-account-inner label { display: grid; gap: 6px; font-size: 16px; }
+.cloud-account-inner input:not([type="checkbox"]) { box-sizing: border-box; width: 100%; min-height: 44px; border: 1px solid #bda477; border-radius: 8px; background: #fff8e9; color: #46331e; padding: 8px 10px; font-size: 16px; }
+.cloud-account-inner .cloud-guest-option { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 13px; }
+.cloud-guest-option input { width: 18px; height: 18px; flex: none; }
+.cloud-account-inner form .primary { min-height: 46px; width: 100%; }
+.cloud-account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cloud-account-actions button { flex: 1; min-height: 44px; border: 1px solid #bea879; border-radius: 8px; background: #f4e4bf; color: #65462c; font-size: 14px; }
+.cloud-account-conflict { margin-top: 18px; border-top: 1px solid #cbb78d; padding-top: 12px; }
+.cloud-account-conflict h3 { margin: 0 0 10px; font-size: 20px; }
+.cloud-account-conflict button { display: grid; gap: 7px; width: 100%; min-height: 72px; text-align: left; padding: 12px; margin-bottom: 10px; border: 1px solid #ad9262; border-radius: 10px; color: #513a25; background: #fff5dc; }
+.cloud-account-conflict button small { font-size: 13px; font-weight: normal; }
+.cloud-account-conflict p { margin: 8px 0; font-size: 13px; color: #806742; }
+.cloud-account-error { min-height: 1.4em; margin: 12px 0 0; color: #a1402d; font-size: 14px; }
+.cloud-account-inner button:disabled { opacity: .6; }
+.cloud-transition-modal { width: min(84vw, 320px); padding: 0; text-align: center; }
+.cloud-transition-modal .modal-inner { padding: 24px; }
+.cloud-transition-modal button { width: 100%; min-height: 44px; }

@@ -2,6 +2,7 @@ import { copyFile, lstat, mkdir, readFile, readdir, rm, stat, writeFile } from "
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
+import { createHash } from "node:crypto";
 
 const sourceRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outputRoot = path.join(sourceRoot, "dist");
@@ -13,6 +14,21 @@ const rasterSourceExtensions = new Set([".png", ".jpg", ".jpeg"]);
 const skippedDirectories = new Set(["dist", "node_modules", "scripts", "design-previews", ".playwright-cli"]);
 const skippedFiles = new Set(["README.md", "package.json", "package-lock.json", "vercel.json", ".DS_Store"]);
 const productionDesignPreviews = Object.freeze([]);
+
+const releaseInfo = JSON.parse(await readFile(path.join(sourceRoot, "data/release.json"), "utf8"));
+const mobileRoot = path.resolve(sourceRoot, "../../apps/mobile");
+const mobilePackage = JSON.parse(await readFile(path.join(mobileRoot, "package.json"), "utf8"));
+const mobileLock = JSON.parse(await readFile(path.join(mobileRoot, "package-lock.json"), "utf8"));
+if (!/^\d+\.\d+\.\d+$/.test(releaseInfo.version)
+  || !Number.isSafeInteger(releaseInfo.androidVersionCode) || releaseInfo.androidVersionCode < 1
+  || mobilePackage.version !== releaseInfo.version || mobileLock.version !== releaseInfo.version
+  || mobileLock.packages?.[""]?.version !== releaseInfo.version) {
+  throw new Error("Web and Android release versions must agree before building.");
+}
+if (releaseInfo.privacyReady && (!releaseInfo.developerName?.trim()
+  || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(releaseInfo.supportEmail ?? ""))) {
+  throw new Error("Public privacy contact is incomplete.");
+}
 
 if (path.relative(sourceRoot, outputRoot) !== "dist") {
   throw new Error("The production output must be the game's own dist directory.");
@@ -108,6 +124,18 @@ await Promise.all(Array.from({ length: 4 }, () => worker()));
 if (!outputPaths.has("index.html") || !outputPaths.has("app.js")) {
   throw new Error("Production output is missing the playable entry point.");
 }
+const contentHash = createHash("sha256");
+for (const relativePath of [...outputPaths].sort()) {
+  contentHash.update(relativePath).update("\0");
+  contentHash.update(await readFile(path.join(outputRoot, relativePath)));
+}
+await writeFile(path.join(outputRoot, "build-info.json"), JSON.stringify({
+  version: releaseInfo.version,
+  androidVersionCode: releaseInfo.androidVersionCode,
+  channel: releaseInfo.channel,
+  contentSha256: contentHash.digest("hex"),
+  fileCount: inputs.length,
+}, null, 2) + "\n");
 console.log(
   `Built ${inputs.length} production files (${convertedImages} raster images converted, ${recompressedImages} WebP images recompressed, ${(totalBytes / 1048576).toFixed(1)} MiB).`,
 );

@@ -142,7 +142,7 @@ const PROGRESSION_FLOW_QA_RESET = PROGRESSION_FLOW_QA_MODE
 const REWARD_BAG_DEMO_MODE = PROGRESSION_FLOW_QA_MODE
   && new URLSearchParams(location.search).get("demo") === "reward-bag";
 const ISOLATED_QA_MODE = DAILY_SHOP_QA_MODE || GENERATOR_QA_MODE || GENERATOR_MATERIAL_QA_MODE || GENERATOR_CHAIN_QA_MODE || ORDER_GIFT_QA_MODE || RUBY_DISPLAY_QA_MODE || STAMINA_POUCH_QA_MODE || LV4_MARKET_ORDERS_QA_MODE || GENERATOR_ORDER_QA_MODE || CARAVAN_RENOWN_QA_MODE || GLOBAL_LOADING_QA_MODE || PROGRESSION_FLOW_QA_MODE || REPAIR_PROGRESS_QA_MODE || CHAPTER_STORY_QA_MODE || STORY_ARCHIVE_QA_MODE || NEW_PLAYER_GUIDE_QA_MODE || UPGRADE_REVEAL_QA_MODE || LONGSCROLL_CAST_QA_MODE || SCISSORS_TOOL_QA_MODE || UPGRADE_TOOL_QA_MODE;
-const SAVE_KEY = FULL_GAME_TRIAL_MODE
+let SAVE_KEY = FULL_GAME_TRIAL_MODE
   ? "silkroad_tavern_proto_v02_trial_full_game_v1"
   : UPGRADE_TOOL_QA_MODE
   ? "silkroad_tavern_proto_v02_qa_upgrade_tool_v1"
@@ -185,6 +185,8 @@ const SAVE_KEY = FULL_GAME_TRIAL_MODE
             : GLOBAL_LOADING_QA_MODE
               ? "silkroad_tavern_proto_v02_qa_global_loading_v1"
               : "silkroad_tavern_proto_v02";
+let cloudAccountController = null;
+let cloudAccountTransitioning = false;
 const NPC_STANDEE_VERSION = "foreground-cutout-03";
 const REPAIR_PROTOCOL_VERSION = 1;
 const REPAIR_PART_COUNT = 9;
@@ -405,6 +407,7 @@ const STARTUP_DATA_NAMES = Object.freeze([
   "generators",
   "generator-materials",
   "economy",
+  "release",
 ]);
 const STARTUP_REQUIRED_ASSETS = Object.freeze([...new Set([
   "./assets/ui/loading_poster_character_v2.jpg",
@@ -743,6 +746,7 @@ const state = {
   chapterOrderCounts: {},
   generatorLineOrderCounts: {},
   claimedGeneratorProgressRewards: [],
+  pendingGeneratorProgressGifts: [],
   claimedOrderProgressPacks: [],
   regularCustomerGifts: { version: 2, assignment: null },
   claimedChapterRewards: [],
@@ -808,7 +812,6 @@ const els = {
   sellBtn: document.querySelector("#sellBtn"),
   selectedDetailBtn: document.querySelector("#selectedDetailBtn"),
   staminaPlusBtn: document.querySelector("#staminaPlusBtn"),
-  gemPlusBtn: document.querySelector("#gemPlusBtn"),
   dailyPouchBtn: document.querySelector("#dailyPouchBtn"),
   dailyShopModal: document.querySelector("#dailyShopModal"),
   dailyShopBalance: document.querySelector("#dailyShopBalance"),
@@ -847,7 +850,6 @@ const els = {
   innStaminaTimerValue: document.querySelector("#innStaminaTimerValue"),
   innGems: document.querySelector("#innGems"),
   innStaminaPlusBtn: document.querySelector("#innStaminaPlusBtn"),
-  innGemPlusBtn: document.querySelector("#innGemPlusBtn"),
   weeklyCheckinBtn: document.querySelector("#weeklyCheckinBtn"),
   weeklyCheckinModal: document.querySelector("#weeklyCheckinModal"),
   weeklyCheckinGrid: document.querySelector("#weeklyCheckinGrid"),
@@ -1009,7 +1011,6 @@ const els = {
   confirmAccept: document.querySelector("#confirmAccept"),
   storageModal: document.querySelector("#storageModal"),
   storageSlotList: document.querySelector("#storageSlotList"),
-  storageInviteBtn: document.querySelector("#storageInviteBtn"),
   storageUnlockBtn: document.querySelector("#storageUnlockBtn"),
   storageUnlockPrice: document.querySelector("#storageUnlockPrice"),
   storageNormalTab: document.querySelector("#storageNormalTab"),
@@ -1037,8 +1038,6 @@ const els = {
   staminaPurchasePrice: document.querySelector("#staminaPurchasePrice"),
   staminaPurchaseRule: document.querySelector("#staminaPurchaseRule"),
   staminaPurchaseConfirm: document.querySelector("#staminaPurchaseConfirm"),
-  rubyRechargeModal: document.querySelector("#rubyRechargeModal"),
-  rubyRechargeBalance: document.querySelector("#rubyRechargeBalance"),
   pieceDetailModal: document.querySelector("#pieceDetailModal"),
   pieceDetailIcon: document.querySelector("#pieceDetailIcon"),
   pieceDetailName: document.querySelector("#pieceDetailName"),
@@ -1381,7 +1380,7 @@ function renderAudioControls() {
     button.classList.toggle("is-muted", muted);
     button.classList.toggle("is-mixed", mixed);
     button.classList.toggle("is-open", panelOpen);
-    const label = `声音设置，背景音乐${audioRuntime.bgmEnabled ? "已开启" : "已关闭"}，操作音效${audioRuntime.sfxEnabled ? "已开启" : "已关闭"}`;
+    const label = `设置，背景音乐${audioRuntime.bgmEnabled ? "已开启" : "已关闭"}，操作音效${audioRuntime.sfxEnabled ? "已开启" : "已关闭"}`;
     button.setAttribute("aria-label", label);
     button.setAttribute("aria-expanded", String(panelOpen));
     button.title = label;
@@ -2591,7 +2590,8 @@ async function boot() {
     60,
     "正在载入食鉴与旅人订单",
   );
-  const [items, orders, codex, stamina, progression, inn, generators, generatorMaterials, economy] = dataResults;
+  const [items, orders, codex, stamina, progression, inn, generators, generatorMaterials, economy, release] = dataResults;
+  renderReleaseInfo(release, stamina);
 
   state.generatorConfig = generators;
   state.generatorMaterialConfig = generatorMaterials;
@@ -2625,6 +2625,15 @@ async function boot() {
     codexByItemId.set(entry.itemId, entry);
   });
 
+  cloudAccountController = await window.SilkRoadCloudAccount?.bootstrap({
+    eligible: SAVE_KEY === "silkroad_tavern_proto_v02" && !QA_MODE && !FULL_GAME_TRIAL_MODE
+      && !new URLSearchParams(location.search).has("preview")
+      && Number(stamina.initial?.max) === 100 && Number(stamina.initial?.startValue) === 100,
+    onRestoreNeeded: value => { cloudAccountTransitioning = value; },
+    onNotice: text => toast(text),
+    closeSettings: () => closeAudioSettings(),
+  }) ?? null;
+  if (cloudAccountController) SAVE_KEY = cloudAccountController.saveKey;
   await window.SilkRoadSaveVault.prepare(SAVE_KEY, {
     reset: FULL_GAME_TRIAL_RESET || PROGRESSION_FLOW_QA_RESET || GENERATOR_CHAIN_QA_RESET
       || DAILY_SHOP_QA_RESET || CARAVAN_RENOWN_QA_RESET || SCISSORS_TOOL_QA_RESET || UPGRADE_TOOL_QA_RESET,
@@ -2651,6 +2660,7 @@ async function boot() {
   render();
   renderLongscrollCastQaNav();
   bindEvents();
+  cloudAccountController?.start();
   renderUpgradeToolQaControls();
   applyBuildMode();
   await waitForStartupPaint();
@@ -3240,6 +3250,7 @@ function defaultState() {
     chapterOrderCounts: { 1: 0, 2: 0, 3: 0, 4: 0 },
     generatorLineOrderCounts: emptyGeneratorLineOrderCounts(),
     claimedGeneratorProgressRewards: [],
+    pendingGeneratorProgressGifts: [],
     claimedOrderProgressPacks: [],
     regularCustomerGifts: { version: 2, assignment: null },
     claimedChapterRewards: [],
@@ -3437,6 +3448,7 @@ function loadState() {
     chapterOrderCounts: normalizeChapterOrderCounts(data.chapterOrderCounts, data.completedOrders, data.innLevel),
     generatorLineOrderCounts: normalizeGeneratorLineOrderCounts(data.generatorLineOrderCounts, loadedOrderIds),
     claimedGeneratorProgressRewards: normalizeClaimedGeneratorProgressRewards(data.claimedGeneratorProgressRewards),
+    pendingGeneratorProgressGifts: normalizePendingGeneratorGifts(data.pendingGeneratorProgressGifts),
     claimedOrderProgressPacks: normalizeClaimedOrderProgressPacks(data.claimedOrderProgressPacks),
     regularCustomerGifts: normalizeRegularCustomerGifts(data.regularCustomerGifts),
     claimedChapterRewards: Array.isArray(data.claimedChapterRewards)
@@ -3593,6 +3605,7 @@ function loadState() {
 }
 
 function saveState() {
+  if (typeof cloudAccountTransitioning !== "undefined" && cloudAccountTransitioning) return;
   syncUnlockedFoodLevels();
   const serialized = JSON.stringify({
       repairProtocolVersion: REPAIR_PROTOCOL_VERSION,
@@ -3629,6 +3642,7 @@ function saveState() {
       chapterOrderCounts: state.chapterOrderCounts,
       generatorLineOrderCounts: state.generatorLineOrderCounts,
       claimedGeneratorProgressRewards: state.claimedGeneratorProgressRewards,
+      pendingGeneratorProgressGifts: state.pendingGeneratorProgressGifts,
       claimedOrderProgressPacks: state.claimedOrderProgressPacks,
       regularCustomerGifts: state.regularCustomerGifts,
       claimedChapterRewards: state.claimedChapterRewards,
@@ -3674,6 +3688,7 @@ function saveState() {
   if (typeof window !== "undefined" && window.SilkRoadSaveVault) {
     window.SilkRoadSaveVault.write(SAVE_KEY, serialized);
   } else localStorage.setItem(SAVE_KEY, serialized);
+  if (typeof cloudAccountController !== "undefined") cloudAccountController?.notifyLocalSaved();
 }
 
 function applyOfflineRecovery() {
@@ -3951,9 +3966,13 @@ function normalizeClaimedGeneratorProgressRewards(value) {
   return [...new Set(value.filter((id) => validIds.has(id)))];
 }
 
-function syncGeneratorProgressRewards({ announce = false } = {}) {
+function syncGeneratorProgressRewards({ orderId = null, position = 0 } = {}) {
   const claimed = new Set(state.claimedGeneratorProgressRewards);
-  const delivered = [];
+  state.pendingGeneratorProgressGifts = (state.pendingGeneratorProgressGifts ?? [])
+    .filter(gift => !claimed.has(gift.rewardId))
+    .map(gift => ({ ...gift, orderId: getOrder(gift.orderId)?.id ?? generatorGiftFallbackOrder(gift.categoryId) }));
+  const reserved = new Set(state.pendingGeneratorProgressGifts.map(gift => gift.rewardId));
+  const earned = [];
   state.generatorConfig.categories.forEach((category) => {
     if (!state.unlockedGeneratorCategories.includes(category.id)) return;
     const lineOrders = state.generatorLineOrderCounts[category.id] ?? 0;
@@ -3961,20 +3980,18 @@ function syncGeneratorProgressRewards({ announce = false } = {}) {
       const rewardId = generatorProgressRewardId(category.id, milestone.targetLevel);
       const masteryComplete = !milestone.requiresMasteryOrder
         || Boolean(category.masteryOrderId && state.completedOrderIds.includes(category.masteryOrderId));
-      if (claimed.has(rewardId) || lineOrders < milestone.lineOrders || !masteryComplete) return;
-      const rewardLevel = Number(milestone.rewardGeneratorLevel) || Math.max(1, milestone.targetLevel - 1);
-      const itemId = generatorItemId(category.id, rewardLevel);
-      if (!grantRewardItem(itemId)) return;
-      claimed.add(rewardId);
-      delivered.push({ category, rewardLevel });
+      if (claimed.has(rewardId) || reserved.has(rewardId) || lineOrders < milestone.lineOrders || !masteryComplete) return;
+      const gift = generatorGiftDefinition(category.id, milestone);
+      if (!byId.has(gift.itemId)) return;
+      const guestOrderId = getOrder(orderId)?.id ?? generatorGiftFallbackOrder(category.id);
+      if (!guestOrderId) return;
+      const pending = { ...gift, orderId: guestOrderId, position };
+      state.pendingGeneratorProgressGifts.push(pending);
+      reserved.add(rewardId);
+      earned.push(pending);
     });
   });
-  state.claimedGeneratorProgressRewards = [...claimed];
-  if (announce && delivered.length) {
-    const names = delivered.map(({ category, rewardLevel }) => `${category.displayName} Lv${rewardLevel}`);
-    toast(`同系订单达标：${names.join("、")}副本已收入行囊`);
-  }
-  return delivered;
+  return earned;
 }
 
 function syncGeneratorCategoryUnlocks({ announce = false } = {}) {
@@ -4091,6 +4108,18 @@ function bindEvents() {
       detail: storageGuideContext(),
     }));
   });
+  window.addEventListener("silkroad:material-guide-progress", event => {
+    const { categoryId, noticed, demoSeen, dismissed } = event.detail ?? {};
+    const categories = state.generatorMaterialConfig.categories;
+    if (categories.some(category => category.id === categoryId)
+      && !categories.some(category => state.storyFlags[`materialGuideCategory:${category.id}`])) {
+      state.storyFlags[`materialGuideCategory:${categoryId}`] = true;
+    }
+    if (noticed) state.storyFlags.materialGuideBagNoticed = true;
+    if (demoSeen) state.storyFlags.materialGuideDemoSeen = true;
+    if (dismissed) state.storyFlags.materialGuideDismissed = true;
+    saveState();
+  });
   preventBrowserSmartZoom();
   let lastInnSceneSize = [els.innScene.clientWidth, els.innScene.clientHeight];
   innSceneResizeObserver = new ResizeObserver(() => {
@@ -4113,7 +4142,6 @@ function bindEvents() {
   });
   els.selectedDetailBtn?.addEventListener("click", openSelectedPieceDetail);
   els.staminaPlusBtn?.addEventListener("click", openStaminaPurchase);
-  els.gemPlusBtn?.addEventListener("click", openRubyRecharge);
   els.dailyPouchBtn?.addEventListener("click", openDailyShop);
   els.soundToggleBtn?.addEventListener("click", toggleAudioSettings);
   els.productionMultiplier?.addEventListener("click", cycleProductionMultiplier);
@@ -4131,7 +4159,6 @@ function bindEvents() {
   els.boardReturnBtn.addEventListener("click", () => switchPage("board"));
   els.innKitchenBtn?.addEventListener("click", () => switchPage("board"));
   els.innStaminaPlusBtn?.addEventListener("click", openStaminaPurchase);
-  els.innGemPlusBtn?.addEventListener("click", openRubyRecharge);
   els.weeklyCheckinBtn?.addEventListener("click", openWeeklyCheckin);
   els.renownEventBtn?.addEventListener("click", handleCaravanRenownEntryClick);
   els.renownEventClaim?.addEventListener("click", handleCaravanRenownAction);
@@ -4150,7 +4177,12 @@ function bindEvents() {
   els.dailyShopModal?.addEventListener("close", () => playSfx("exitShop"));
   els.weeklyCheckinModal?.addEventListener("close", () => playSfx("exitShop"));
   els.innSoundToggleBtn?.addEventListener("click", toggleAudioSettings);
-  els.storageInviteBtn?.addEventListener("click", explainStorageInvite);
+  document.querySelector("#privacyOpenBtn")?.addEventListener("click", () => {
+    closeAudioSettings();
+    const frame = document.querySelector("#privacyFrame");
+    if (!frame.getAttribute("src")) frame.src = "./privacy.html";
+    document.querySelector("#privacyModal")?.showModal();
+  });
   els.storageUnlockBtn?.addEventListener("click", purchaseNextStorageSlot);
   els.storageNormalTab?.addEventListener("click", () => setStorageTab("normal"));
   els.storageGeneratorTab?.addEventListener("click", () => setStorageTab("generator"));
@@ -7732,7 +7764,7 @@ function renderOrders() {
   const renderKey = JSON.stringify(entries.map(({ orderId, served, departure }) => {
     const order = getOrder(orderId);
     return order && [order.id, Boolean(served), departure?.startsAt, currentOrderCoinReward(order),
-      state.caravanRenown?.markedOrderIds?.includes(order.id) === true, regularCustomerGiftForOrder(order.id)?.id,
+      state.caravanRenown?.markedOrderIds?.includes(order.id) === true, customerGiftForOrder(order.id),
       order.demand.map(demand => Math.max(0, demand.quantity - countItem(demand.itemId)))];
   }));
   if (els.orders.dataset.renderKey === renderKey) return;
@@ -7765,10 +7797,10 @@ function renderOrders() {
       card.style.setProperty("--guest-leave-delay", `${Math.max(-departure.duration, departure.startsAt - performance.now())}ms`);
       card.style.setProperty("--guest-leave-duration", `${departure.duration}ms`);
     }
-    const customerGift = regularCustomerGiftForOrder(order.id);
+    const customerGift = customerGiftForOrder(order.id);
     card.setAttribute("aria-label", served
       ? `${order.npcName}${departure ? "正在离开" : "，回礼待拆"}`
-      : `${order.npcName}订单详情${customerGift ? "，附熟客回礼" : ""}`);
+      : `${order.npcName}订单详情${customerGift ? `，附${customerGiftTitle(customerGift)}` : ""}`);
 
     const npcImg = document.createElement("img");
     npcImg.className = "npc-avatar";
@@ -7793,13 +7825,20 @@ function renderOrders() {
       const gift = document.createElement("button");
       gift.type = "button";
       gift.className = `regular-customer-gift${served ? " is-ready" : ""}`;
-      gift.setAttribute("aria-label", `${served ? "拆开" : "查看"}${regularCustomerGiftLabel(customerGift)}`);
-      gift.title = served ? "拆开回礼" : "熟客回礼";
+      gift.setAttribute("aria-label", `${served ? "拆开" : "查看"}${customerGiftLabel(customerGift)}`);
+      gift.title = `${served ? "拆开" : "查看"}${customerGiftTitle(customerGift)}`;
       gift.innerHTML = '<img src="./assets/ui/order_gift_coffer_v1.png" alt="" />';
+      if (customerGift.generators.length) {
+        const emblem = document.createElement("img");
+        emblem.className = "gift-generator-emblem";
+        emblem.src = itemAssetSrc(byId.get(customerGift.generators[0].itemId));
+        emblem.alt = "";
+        gift.append(emblem);
+      }
       gift.addEventListener("click", event => {
         event.stopPropagation();
-        if (served) collectRegularCustomerGift(order.id);
-        else openRegularCustomerGiftPreview(order.id);
+        if (served) collectCustomerGift(order.id);
+        else openCustomerGiftPreview(order.id);
       });
       gift.addEventListener("keydown", event => event.stopPropagation());
       card.append(gift);
@@ -8255,6 +8294,14 @@ function renderSelected() {
     els.sellBtn.disabled = true;
     return;
   }
+  if (item.type === "generator_material") {
+    const category = state.generatorMaterialConfig.categories.find(entry => entry.id === item.generatorMaterialCategory);
+    const generator = byId.get(category?.targetGeneratorId);
+    els.selectedName.textContent = item.name;
+    els.selectedText.textContent = `合成可制成${generator?.name ?? "器具"}`;
+    setSellButtonAction(getPieceRemovalAction(item));
+    return;
+  }
   if (isGeneratorPiece(item)) {
     const generatorState = getGeneratorState(item.id, boardGeneratorStateKey(state.selectedIndex));
     const cooldownSeconds = Math.max(0, Math.ceil((generatorState.cooldownEnd - Date.now()) / 1000));
@@ -8286,6 +8333,29 @@ function isGeneratorMaterialPiece(item) {
     || item?.type === "generator_material"
     || item?.line?.startsWith("box_material")
     || item?.line?.startsWith("generator_material");
+}
+
+// Read-only presentation data shared with the contextual material tutorial.
+function materialGuideContext() {
+  const categories = state.generatorMaterialConfig?.categories ?? [];
+  const held = id => state.rewardItems.some(entry => entry.itemId === id && entry.quantity > 0)
+    || state.board.some((itemId, index) => itemId === id && !isBoardCellLocked(index));
+  const category = categories.find(entry => state.storyFlags[`materialGuideCategory:${entry.id}`])
+    ?? categories.find(entry => [1, 2, 3].some(stage => held(generatorMaterialItemId(entry.id, stage))));
+  if (!category) return null;
+  const generator = byId.get(category.targetGeneratorId);
+  return {
+    categoryId: category.id,
+    flags: { ...state.storyFlags },
+    generator: { id: generator.id, name: generator.name, src: itemAssetSrc(generator) },
+    emptyCount: state.board.filter((id, index) => !id && !isBoardCellLocked(index)).length,
+    stages: [1, 2, 3].map(level => {
+      const id = generatorMaterialItemId(category.id, level);
+      return { id, level,
+        indices: state.board.flatMap((itemId, index) => itemId === id && !isBoardCellLocked(index) ? [index] : []),
+        bagQuantity: state.rewardItems.find(entry => entry.itemId === id)?.quantity ?? 0 };
+    }),
+  };
 }
 
 function getPieceRemovalAction(item) {
@@ -9849,8 +9919,10 @@ function generatorUpgradeDetail(item) {
   if (status.maxLevel) return `已达 Lv6，订单最高 Lv${cap}。`;
   const sameLevelCount = [...state.board, ...state.bag].filter(itemId => itemId === item.id).length;
   const progress = status.rewardClaimed
-    ? `材料奖励已领取 · 同级 ${sameLevelCount}/2。`
-    : `同系订单 ${status.lineOrders}/${status.requiredLineOrders}${status.requiresMasteryOrder && !status.masteryComplete ? " · 尚需精通订单" : ""}。`;
+    ? `器具奖励已领取 · 同级 ${sameLevelCount}/2。`
+    : (state.pendingGeneratorProgressGifts ?? []).some(gift => gift.rewardId === generatorProgressRewardId(item.generatorType, status.targetLevel))
+      ? "器具礼匣待领取。"
+      : `同系订单 ${status.lineOrders}/${status.requiredLineOrders}${status.requiresMasteryOrder && !status.masteryComplete ? " · 尚需精通订单" : ""}。`;
   return `Lv${item.level}×2 → Lv${status.targetLevel}。${progress}`;
 }
 
@@ -9922,6 +9994,24 @@ function mergeCells(fromIndex, toIndex, itemId) {
   maybeCreateMergeBubble(item, item.mergeTo, toIndex);
   state.pulseIndex = toIndex;
   const next = byId.get(item.mergeTo);
+  if (item.type === "generator_material") {
+    const categoryId = item.generatorMaterialCategory;
+    if (!state.generatorMaterialConfig.categories.some(category => state.storyFlags[`materialGuideCategory:${category.id}`])) {
+      state.storyFlags[`materialGuideCategory:${categoryId}`] = true;
+    }
+    state.storyFlags.materialMergeLearned = true;
+    const madeGenerator = isGeneratorPiece(next);
+    if (madeGenerator) state.storyFlags.materialGeneratorMade = true;
+    window.dispatchEvent(new CustomEvent("silkroad:material-merged", {
+      detail: { categoryId, madeGenerator, index: toIndex },
+    }));
+  }
+  if (isGeneratorPiece(item)) {
+    state.storyFlags.generatorMergeLearned = true;
+    window.dispatchEvent(new CustomEvent("silkroad:generator-merged", {
+      detail: { categoryId: item.generatorType, level: next.level },
+    }));
+  }
   keeper(`做成了${next.name}。`);
   // Each intentional merge produces exactly one next-level piece.
   // Adjacent prepared orders remain available.
@@ -10326,7 +10416,7 @@ function pickGeneratedItem() {
 function completeOrder(orderId) {
   const order = getOrder(orderId);
   if (!order || !state.visibleOrders.includes(orderId)
-    || servedRegularCustomerGift()?.orderId === orderId || departingGuests.has(orderId)) return;
+    || servedRegularCustomerGift()?.orderId === orderId || hasWaitingGeneratorGift(orderId) || departingGuests.has(orderId)) return;
   for (const demand of order.demand) {
     if (countItem(demand.itemId) < demand.quantity) return;
   }
@@ -10349,16 +10439,16 @@ function completeOrder(orderId) {
   if (firstClear) {
     state.completedOrderIds.push(order.id);
   }
+  const generatorGifts = syncGeneratorProgressRewards({ orderId, position: guestPosition });
   if (customerGift) {
     state.regularCustomerGifts.assignment = {
       packId: customerGift.id, orderId, served: true, position: guestPosition,
     };
-  } else {
+  } else if (!generatorGifts.length) {
     queueGuestDeparture(orderId, guestPosition);
   }
   recordRecentOrder(order.id);
   recordCaravanRenownOrder(order);
-  syncGeneratorProgressRewards({ announce: true });
   if (state.tutorialStep === 2 && order.id === "order_001_guard_lubing") {
     state.tutorialStep = 3;
   }
@@ -11675,13 +11765,17 @@ function claimGeneratorWarehouseOutput() {
   saveState();
 }
 
-function openRubyRecharge() {
-  if (els.rubyRechargeBalance) els.rubyRechargeBalance.textContent = state.gems ?? 0;
-  els.rubyRechargeModal?.showModal();
-}
-
-function explainStorageInvite() {
-  toast("邀请扩容暂未开放。");
+function renderReleaseInfo(release, stamina) {
+  const profile = Number(stamina?.initial?.max) > 100 ? "独立试玩" : "内测";
+  const version = document.querySelector("#gameVersion");
+  if (version) version.textContent = `${release.version} · ${profile}`;
+  const contact = document.querySelector("#contactDeveloper");
+  if (!contact) return;
+  const email = String(release.supportEmail ?? "").trim();
+  contact.hidden = !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  if (!contact.hidden) {
+    contact.href = `mailto:${email}?subject=${encodeURIComponent(`丝路食肆反馈 · ${release.version} · ${profile}`)}`;
+  }
 }
 
 function openStaminaPurchase() {
@@ -11893,6 +11987,7 @@ function renderBag() {
     const slot = document.createElement("button");
     slot.type = "button";
     slot.className = `bag-slot reward-item-slot ${item.type === "bonus_coin" ? "coin-reward-slot" : ""} ${item.type === "bonus_ruby" ? "ruby-reward-slot" : ""} ${item.type === "bonus_stamina" ? "stamina-reward-slot" : ""} ${item.type === "splitter_tool" ? "splitter-tool-slot" : ""} ${item.type === "upgrade_tool" ? "upgrade-tool-slot" : ""} ${isGeneratorPiece(item) ? "generator-piece" : ""} ${item.type === "generator_material" ? "generator-material-piece" : ""}`;
+    slot.dataset.itemId = item.id;
     slot.setAttribute("aria-label", `将1个${item.name}随机投放到棋盘，行囊内共${entry.quantity}个`);
     slot.title = `随机投放：${item.name}`;
     if (item.type === "generator_material") {

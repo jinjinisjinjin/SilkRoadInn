@@ -23,11 +23,12 @@
     "validate:order-variety": "node scripts/validate-order-variety.mjs",
     "validate:order-arrivals": "node scripts/validate-order-arrivals.mjs",
     "validate:repair-budget": "node scripts/validate-repair-budget.mjs",
-    "validate:ui-feedback": "node scripts/validate-ui-feedback.mjs",
-    "validate:regular-gifts": "node scripts/validate-regular-customer-gifts.mjs",
+    "validate:ui-feedback": "node scripts/validate-ui-feedback.mjs && node scripts/validate-material-guide.mjs",
+    "validate:regular-gifts": "node scripts/validate-regular-customer-gifts.mjs && node scripts/validate-generator-order-gifts.mjs",
     "validate:integration": "node scripts/validate-integration-fixes.mjs",
     "validate:shop": "node scripts/validate-shop-progression.mjs",
     "validate:save": "node scripts/validate-save-vault.mjs",
+    "validate:cloud": "node scripts/validate-cloud-save.mjs && node scripts/validate-cloud-accounts.mjs",
     "validate:weekly-checkin": "node scripts/validate-weekly-checkin.mjs"
   },
   "devDependencies": {

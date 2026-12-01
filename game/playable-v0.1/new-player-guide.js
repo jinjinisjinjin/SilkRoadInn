@@ -25,6 +25,8 @@
   const FIRST_REPAIR_ID = "tutorial_complete";
   const LOCKED_MERGE_ITEM_NAME = "麦面剂";
   const POST_REPAIR_GUIDE_CLASS = "post-repair-next";
+  const GENERATOR_GUIDE_CLASS = "generator-merge-guide";
+  const MATERIAL_GUIDE_CLASS = "material-merge-guide";
 
   let layer;
   let card;
@@ -39,6 +41,12 @@
   let storageSourceIndex = null;
   let storageSuccessUntil = 0;
   let dragFood;
+  let generatorDragging = false;
+  let materialResult;
+  let materialBagTarget;
+  let materialBagNote;
+  let materialDemoActive = false;
+  let materialFeedbackUntil = 0;
 
   function readJson(key, fallback) {
     try {
@@ -83,6 +91,7 @@
           <p></p>
           <button class="new-player-guide-ack" type="button" hidden>继续接单</button>
         </div>
+        <img class="new-player-guide-result" alt="" hidden />
         <button class="new-player-guide-skip" type="button" aria-label="跳过新手引导" title="跳过引导">×</button>
       </section>
       <i class="new-player-guide-pointer" aria-hidden="true"><img class="new-player-guide-drag-food" alt="" hidden /></i>
@@ -93,9 +102,20 @@
     pointer = layer.querySelector(".new-player-guide-pointer");
     dragFood = layer.querySelector(".new-player-guide-drag-food");
     acknowledgeButton = layer.querySelector(".new-player-guide-ack");
+    materialResult = layer.querySelector(".new-player-guide-result");
+    pointer.addEventListener("animationend", event => {
+      if (event.animationName === "newPlayerDragPath" && layer.classList.contains(MATERIAL_GUIDE_CLASS)) {
+        materialDemoActive = false;
+        pointer.hidden = true;
+      }
+    });
 
     layer.querySelector(".new-player-guide-skip").addEventListener("click", () => {
-      if (storageLessonActive || storageSuccessUntil) {
+      if (layer.classList.contains(MATERIAL_GUIDE_CLASS)) {
+        dismissMaterialGuide();
+      } else if (layer.classList.contains(GENERATOR_GUIDE_CLASS)) {
+        updateGuideState({ generatorMergeDismissed: true });
+      } else if (storageLessonActive || storageSuccessUntil) {
         storageLessonActive = false;
         storageSuccessUntil = 0;
         updateGuideState(storageContext?.lockedMerge ? { boardMergeHintSeen: true } : { boardStorageSeen: true });
@@ -141,11 +161,13 @@
 
   function hideGuide() {
     clearTargets();
+    materialDemoActive = false;
     if (!layer) return;
     layer.hidden = true;
     pointer.hidden = true;
     dragFood.hidden = true;
-    layer.classList.remove("storage-lesson", "storage-success", POST_REPAIR_GUIDE_CLASS);
+    materialResult.hidden = true;
+    layer.classList.remove("storage-lesson", "storage-success", POST_REPAIR_GUIDE_CLASS, GENERATOR_GUIDE_CLASS, MATERIAL_GUIDE_CLASS, "has-result", "keeper-material-intro");
     pointer.classList.remove("drag-path", "points-up", "points-right", "points-left");
   }
 
@@ -163,9 +185,17 @@
     const firstCenterX = first.left - appRect.left + first.width / 2;
     const firstCenterY = first.top - appRect.top + first.height / 2;
     const targetOnRight = firstCenterX > appRect.width * 0.58;
-    card.style.left = targetOnRight ? "14px" : "auto";
-    card.style.right = targetOnRight ? "auto" : "14px";
-    pointer.hidden = false;
+    if (layer.classList.contains(GENERATOR_GUIDE_CLASS) || layer.classList.contains(MATERIAL_GUIDE_CLASS)) {
+      const boardRect = document.querySelector("#board").getBoundingClientRect();
+      card.style.left = "8px";
+      card.style.right = "auto";
+      card.style.top = `${boardRect.top - appRect.top + 6}px`;
+      card.style.bottom = "auto";
+    } else {
+      card.style.left = targetOnRight ? "14px" : "auto";
+      card.style.right = targetOnRight ? "auto" : "14px";
+    }
+    pointer.hidden = layer.classList.contains(MATERIAL_GUIDE_CLASS) && !drag;
     pointer.classList.toggle("drag-path", Boolean(drag && targets[1]));
     pointer.classList.remove("points-up", "points-right", "points-left");
 
@@ -194,6 +224,15 @@
   function showGuide({ text, targets = [], drag = false, acknowledge = false, variant = "" }) {
     clearTargets();
     layer.classList.toggle(POST_REPAIR_GUIDE_CLASS, variant === POST_REPAIR_GUIDE_CLASS);
+    layer.classList.toggle(GENERATOR_GUIDE_CLASS, variant === GENERATOR_GUIDE_CLASS);
+    layer.classList.toggle(MATERIAL_GUIDE_CLASS, variant === MATERIAL_GUIDE_CLASS);
+    if (variant !== MATERIAL_GUIDE_CLASS) {
+      materialResult.hidden = true;
+      layer.classList.remove("has-result", "keeper-material-intro");
+    }
+    if (variant === GENERATOR_GUIDE_CLASS) {
+      layer.querySelector(".new-player-guide-skip").setAttribute("aria-label", "关闭器具合成提示");
+    }
     currentTargets = targets.filter(isVisible);
     currentTargets.forEach((target) => target.classList.add(TARGET_CLASS));
     copy.textContent = text;
@@ -203,7 +242,115 @@
   }
 
   function blockingDialogOpen() {
-    return [...document.querySelectorAll("dialog[open]")].some((dialog) => dialog.open);
+    return [...document.querySelectorAll("dialog[open]")].some(dialog => dialog.open && dialog.id !== "bagModal");
+  }
+
+  function materialContext() {
+    return typeof window.materialGuideContext === "function" ? window.materialGuideContext() : null;
+  }
+
+  function recordMaterialProgress(patch) {
+    window.dispatchEvent(new CustomEvent("silkroad:material-guide-progress", { detail: patch }));
+  }
+
+  function materialGuideAllowed(context, savedGuide, state) {
+    return context && !context.flags.materialGuideDismissed && !context.flags.materialGeneratorMade
+      && !savedGuide.materialGuideDismissed
+      && (Number(state.tutorialStep) >= 3 || savedGuide.completed || savedGuide.coreHintsRetired || savedGuide.dismissed);
+  }
+
+  function clearMaterialBagHint() {
+    materialBagTarget?.classList.remove("material-bag-target");
+    materialBagTarget = null;
+    if (materialBagNote) materialBagNote.hidden = true;
+  }
+
+  function dismissMaterialGuide() {
+    updateGuideState({ materialGuideDismissed: true });
+    recordMaterialProgress({ dismissed: true });
+    materialDemoActive = false;
+    clearMaterialBagHint();
+    document.querySelector("#rewardBagBtn")?.classList.remove("material-bag-notice");
+    hideGuide();
+  }
+
+  function materialBagRecipe(context) {
+    if (context.flags.materialMergeLearned || context.stages.some(stage => stage.indices.length >= 2)) return null;
+    return context.stages.find(stage => {
+      const needed = 2 - stage.indices.length;
+      return needed > 0 && stage.bagQuantity >= needed && context.emptyCount >= needed;
+    });
+  }
+
+  function retireOptionalCoreHint(savedGuide) {
+    if (!savedGuide.completed && !savedGuide.coreHintsRetired && !savedGuide.dismissed) {
+      retireCoreGuide({ coreHintsRetired: true });
+    }
+  }
+
+  function showMaterialBagHint(context, savedGuide, state) {
+    const stage = materialGuideAllowed(context, savedGuide, state) && materialBagRecipe(context);
+    const target = stage && document.querySelector(`#bagList [data-item-id="${stage.id}"]`);
+    if (!target) { clearMaterialBagHint(); return; }
+    if (!materialBagNote) {
+      materialBagNote = document.createElement("div");
+      materialBagNote.id = "materialBagGuide";
+      materialBagNote.className = "material-bag-guide";
+      materialBagNote.innerHTML = '<span></span><button type="button" aria-label="关闭材料提示">×</button>';
+      materialBagNote.querySelector("button").addEventListener("click", dismissMaterialGuide);
+      document.querySelector("#bagList").before(materialBagNote);
+    }
+    materialBagNote.querySelector("span").textContent = stage.indices.length ? "再取出一份材料" : "取出两份材料";
+    materialBagNote.hidden = false;
+    if (materialBagTarget !== target) {
+      materialBagTarget?.classList.remove("material-bag-target");
+      materialBagTarget = target;
+      target.classList.add("material-bag-target");
+      target.scrollIntoView({ block: "nearest" });
+    }
+    if (!context.flags.materialGuideBagNoticed || !context.flags[`materialGuideCategory:${context.categoryId}`]) {
+      recordMaterialProgress({ categoryId: context.categoryId, noticed: true });
+    }
+    retireOptionalCoreHint(savedGuide);
+  }
+
+  function showFirstMaterialGuide(context, savedGuide, state) {
+    if (!materialGuideAllowed(context, savedGuide, state)) return false;
+    const hasMaterial = context.stages.some(stage => stage.bagQuantity || stage.indices.length);
+    if (!hasMaterial) return false;
+    if (!context.flags[`materialGuideCategory:${context.categoryId}`]) {
+      recordMaterialProgress({ categoryId: context.categoryId });
+    }
+    if (!context.flags.materialGuideBagNoticed && context.stages.some(stage => stage.bagQuantity > 0)) {
+      const bag = document.querySelector("#rewardBagBtn");
+      bag?.classList.add("material-bag-notice");
+      recordMaterialProgress({ categoryId: context.categoryId, noticed: true });
+      setTimeout(() => bag?.classList.remove("material-bag-notice"), 1400);
+    }
+    const formed = context.stages.find(stage => stage.level === 3 && stage.indices.length >= 2);
+    const stage = formed ?? (!context.flags.materialMergeLearned && context.stages.find(entry => entry.indices.length >= 2));
+    if (!stage) {
+      // A bag reminder stays visual; do not overlay another instruction while
+      // the first actionable material pair is waiting to be taken out.
+      if (materialBagRecipe(context)) { hideGuide(); retireOptionalCoreHint(savedGuide); return true; }
+      return false;
+    }
+    const targets = stage.indices.slice(0, 2).map(index => document.querySelector(`.cell[data-index="${index}"]`));
+    if (!targets.every(isVisible)) return false;
+    if (!formed && !context.flags.materialGuideDemoSeen) {
+      materialDemoActive = true;
+      recordMaterialProgress({ demoSeen: true });
+    }
+    showGuide({ text: formed ? `合成${context.generator.name}` : "这些材料，能合成新器具。",
+      targets, drag: !formed && materialDemoActive, variant: MATERIAL_GUIDE_CLASS });
+    layer.classList.toggle("keeper-material-intro", !formed);
+    layer.classList.toggle("has-result", Boolean(formed));
+    materialResult.hidden = !formed;
+    if (formed) { materialResult.src = context.generator.src; materialResult.alt = context.generator.name; }
+    layer.querySelector(".new-player-guide-skip").setAttribute("aria-label", "关闭材料提示");
+    if (formed || !materialDemoActive) pointer.hidden = true;
+    retireOptionalCoreHint(savedGuide);
+    return true;
   }
 
   function boardIsFull(state) {
@@ -247,6 +394,8 @@
   }
 
   function showStorageLesson({ success = false } = {}) {
+    layer.classList.remove(MATERIAL_GUIDE_CLASS, GENERATOR_GUIDE_CLASS, POST_REPAIR_GUIDE_CLASS, "has-result", "keeper-material-intro");
+    materialResult.hidden = true;
     const merge = success ? null : storageContext?.lockedMerge;
     const source = success ? null : merge
       ? document.querySelector(`.cell[data-index="${merge.fromIndex}"]`) : storageTutorialSource();
@@ -313,6 +462,36 @@
     });
   }
 
+  function showFirstGeneratorMergeGuide(state, savedGuide) {
+    if (savedGuide.generatorMergeDismissed || savedGuide.generatorMergeSeen
+      || state.storyFlags?.generatorMergeLearned || Number(state.completedOrders) < 4) return false;
+    // Existing upgraded boards do not need their onboarding replayed. Reward
+    // copies still in the bag do not prove the player has learned to merge.
+    if ((state.board ?? []).some(id => /^gen_.+_0[2-6]$/.test(id ?? ""))) return false;
+    const groups = new Map();
+    (state.board ?? []).forEach((id, index) => {
+      if (!/^gen_.+_01$/.test(id ?? "")) return;
+      const cell = document.querySelector(`.cell[data-index="${index}"]:not(.locked)`);
+      if (!isVisible(cell)) return;
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push(cell);
+    });
+    for (const cells of groups.values()) {
+      if (cells.length < 2) continue;
+      showGuide({ text: "相同器具可以合成升级", targets: cells.slice(0, 2), drag: true, variant: GENERATOR_GUIDE_CLASS });
+      return true;
+    }
+    // Do not direct the player to take a reward onto an already full board.
+    if (boardIsFull(state)) return false;
+    for (const [id, cells] of groups) {
+      if (!(state.rewardItems ?? []).some(entry => entry.itemId === id && entry.quantity > 0)) continue;
+      const name = cells[0].querySelector("img")?.alt || "同级器具";
+      showGuide({ text: `从行囊取出${name}`, targets: [document.querySelector("#rewardBagBtn")], variant: GENERATOR_GUIDE_CLASS });
+      return true;
+    }
+    return false;
+  }
+
   function refresh() {
     if (!layer) createLayer();
     if (!layer) return;
@@ -320,14 +499,24 @@
     const app = document.querySelector("#app");
     const savedGuide = guideState();
     const repairPlayer = document.querySelector("#repairPlayerLayer");
-    if (!app || (startup && !startup.hidden) || blockingDialogOpen() || (repairPlayer && !repairPlayer.hidden)) {
+    const feedback = document.querySelector("#customerGiftReceived");
+    if (!app || document.hidden || (startup && !startup.hidden) || blockingDialogOpen()
+      || (feedback && !feedback.hidden) || (repairPlayer && !repairPlayer.hidden)) {
       hideGuide();
+      clearMaterialBagHint();
       return;
     }
 
     const state = gameState();
     const tutorialStep = Number.isInteger(state.tutorialStep) ? state.tutorialStep : 0;
     const page = app.dataset.page || "inn";
+    const context = materialContext();
+    if (document.querySelector("#bagModal")?.open) {
+      hideGuide();
+      showMaterialBagHint(context, savedGuide, state);
+      return;
+    }
+    clearMaterialBagHint();
     if (page === "board" && storageSuccessUntil > Date.now()) {
       showStorageLesson({ success: true });
       return;
@@ -343,6 +532,10 @@
       showStorageLesson();
       return;
     }
+    if (generatorDragging) { hideGuide(); return; }
+    if (page === "board" && showFirstMaterialGuide(context, savedGuide, state)) return;
+    if (materialFeedbackUntil > performance.now()) { hideGuide(); return; }
+    if (page === "board" && showFirstGeneratorMergeGuide(state, savedGuide)) return;
     hideGuide();
     card.style.top = "";
     card.style.bottom = "";
@@ -517,6 +710,11 @@
       scheduleRefresh(0);
     });
     window.addEventListener("silkroad:board-item-press", (event) => {
+      if (layer?.classList.contains(GENERATOR_GUIDE_CLASS) || layer?.classList.contains(MATERIAL_GUIDE_CLASS)) {
+        generatorDragging = true;
+        materialDemoActive = false;
+        hideGuide();
+      }
       if (layer?.classList.contains(POST_REPAIR_GUIDE_CLASS)
         && event.detail.itemId?.startsWith("gen_mill_")) {
         retireCoreGuide({ completed: true, postRepairGeneratorSeen: true });
@@ -531,7 +729,23 @@
       refresh();
     });
     window.addEventListener("silkroad:board-item-release", () => {
+      generatorDragging = false;
       storageDragging = false;
+      scheduleRefresh(100);
+    });
+    window.addEventListener("silkroad:generator-merged", () => {
+      generatorDragging = false;
+      updateGuideState({ generatorMergeSeen: true });
+      hideGuide();
+      scheduleRefresh(0);
+    });
+    window.addEventListener("silkroad:material-merged", event => {
+      materialDemoActive = false;
+      hideGuide();
+      if (event.detail.madeGenerator) {
+        materialFeedbackUntil = performance.now() + 1100;
+        setTimeout(() => scheduleRefresh(0), 1120);
+      }
       scheduleRefresh(100);
     });
     window.addEventListener("silkroad:storage-deposit", () => {
@@ -553,10 +767,13 @@
     const board = document.querySelector("#board");
     const orders = document.querySelector("#orders");
     const startup = document.querySelector("#startupLoading");
+    const feedback = document.querySelector("#customerGiftReceived");
     if (app) observer.observe(app, { attributes: true, attributeFilter: ["class", "data-page"] });
     if (board) observer.observe(board, { childList: true });
     if (orders) observer.observe(orders, { childList: true });
     if (startup) observer.observe(startup, { attributes: true, attributeFilter: ["hidden", "class", "data-state"] });
+    if (feedback) observer.observe(feedback, { attributes: true, attributeFilter: ["hidden"] });
+    document.addEventListener("visibilitychange", () => scheduleRefresh(0));
     window.addEventListener("resize", () => scheduleRefresh());
   }
 

@@ -46,6 +46,7 @@ function syncRegularCustomerGifts() {
   const servedGuests = new Set(state.completedOrderIds.map(id => getOrder(id)?.npcId).filter(Boolean));
   const candidates = state.visibleOrders.map(getOrder).filter(order => order
     && !departingGuests.has(order.id)
+    && !hasWaitingGeneratorGift(order.id)
     && servedGuests.has(order.npcId) && orderDemandLinesUnlocked(order));
   if (candidates.length) {
     // One promise at a time. Unfinished gifts survive chapter changes; no
@@ -92,17 +93,19 @@ function regularCustomerGiftLabel(pack) {
   return `熟客回礼：铜币棋子面值${pack.coinAmount}、红宝石棋子${pack.rubyQuantity ?? 1}枚、${material?.name ?? "材料"}×${pack.materialQuantity ?? 1}`;
 }
 
-function regularCustomerGiftContents(pack) {
+function regularCustomerGiftRewardIcons(pack) {
   const material = byId.get(mappedGiftMaterialId(GIFT_PACKS[pack.id]));
   const ruby = byId.get("bonus_ruby_01");
+  return `<span><img src="./assets/ui/ui_coin_copper.png" alt="" /><b>${pack.coinAmount}</b></span>
+    <span><img src="${itemAssetSrc(ruby)}" alt="" /><b>${pack.rubyQuantity ?? 1}</b></span>
+    <span class="customer-gift-material"><img src="${itemAssetSrc(material)}" alt="" /><b>×${pack.materialQuantity ?? 1}</b></span>`;
+}
+
+function regularCustomerGiftContents(pack) {
   return `<div class="customer-gift-stage" aria-hidden="true">
     <h2 class="customer-gift-title">熟客回礼</h2>
     <img class="customer-gift-coffer" src="./assets/ui/order_gift_coffer_v1.png" alt="" />
-    <div class="customer-gift-rewards">
-      <span><img src="./assets/ui/ui_coin_copper.png" alt="" /><b>${pack.coinAmount}</b></span>
-      <span><img src="${itemAssetSrc(ruby)}" alt="" /><b>${pack.rubyQuantity ?? 1}</b></span>
-      <span class="customer-gift-material"><img src="${itemAssetSrc(material)}" alt="" /><b>×${pack.materialQuantity ?? 1}</b></span>
-    </div>
+    <div class="customer-gift-rewards">${regularCustomerGiftRewardIcons(pack)}</div>
   </div>`;
 }
 
@@ -144,12 +147,17 @@ function queueGuestDeparture(orderId, position, afterGift = false) {
 
 function orderPresentationEntries() {
   const pending = servedRegularCustomerGift();
+  const waiting = new Map();
+  for (const gift of state.pendingGeneratorProgressGifts ?? []) {
+    if (!state.claimedGeneratorProgressRewards.includes(gift.rewardId)) waiting.set(gift.orderId, gift);
+  }
+  if (pending) waiting.set(pending.orderId, pending);
   const entries = state.visibleOrders
-    .filter(orderId => orderId !== pending?.orderId && !departingGuests.has(orderId))
+    .filter(orderId => !waiting.has(orderId) && !departingGuests.has(orderId))
     .map((orderId, index) => ({ orderId, index, ready: canCompleteOrder(getOrder(orderId)) }))
     .sort((a, b) => Number(b.ready) - Number(a.ready) || a.index - b.index);
   const guests = [...departingGuests.values()].map(departure => ({ ...departure, departure, served: true }));
-  if (pending) guests.push({ ...pending, served: true });
+  for (const guest of waiting.values()) guests.push({ ...guest, served: true });
   guests.sort((a, b) => a.position - b.position).forEach(guest => {
     entries.splice(Math.min(guest.position, entries.length), 0, guest);
   });
@@ -173,11 +181,14 @@ function collectRegularCustomerGift(orderId) {
 
 let regularCustomerGiftFeedbackTimer;
 function showRegularCustomerGiftReceived(pack) {
+  showCustomerGiftReceived(regularCustomerGiftContents(pack), regularCustomerGiftLabel(pack), "已收入行囊");
+}
+
+function showCustomerGiftReceived(contents, label, destination, flyToBag = true) {
   const feedback = document.querySelector("#customerGiftReceived");
   clearTimeout(regularCustomerGiftFeedbackTimer);
-  feedback.innerHTML = regularCustomerGiftContents(pack)
-    + '<span class="customer-gift-destination">已收入行囊</span>';
-  feedback.setAttribute("aria-label", `${regularCustomerGiftLabel(pack)}，已收入行囊`);
+  feedback.innerHTML = contents + `<span class="customer-gift-destination">${destination}</span>`;
+  feedback.setAttribute("aria-label", `${label}，${destination}`);
   // Rewards and the receipt have already been saved. This presentation never
   // owns focus, intercepts input, or asks the player to claim the gift again.
   feedback.hidden = false;
@@ -185,7 +196,7 @@ function showRegularCustomerGiftReceived(pack) {
   const stage = feedback.querySelector(".customer-gift-stage");
   const bag = document.querySelector("#rewardBagBtn")?.getBoundingClientRect();
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (bag && !reduced) {
+  if (flyToBag && bag && !reduced) {
     const rect = stage.getBoundingClientRect();
     const dx = bag.x + bag.width / 2 - (rect.x + rect.width / 2);
     const dy = bag.y + bag.height / 2 - (rect.y + rect.height / 2);

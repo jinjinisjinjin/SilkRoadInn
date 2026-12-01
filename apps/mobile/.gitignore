@@ -4,6 +4,7 @@ node_modules/
 *.aab
 *.jks
 *.keystore
+android/private/
 android/local.properties
 android/.gradle/
 android/build/

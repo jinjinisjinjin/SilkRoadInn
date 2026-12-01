@@ -164,7 +164,7 @@
     }
 
     return Object.freeze({
-      prepare, write,
+      prepare, write, inspect,
       read: key => entries.get(key)?.raw ?? storage.getItem(key),
       flush: () => queue,
       status: () => ({ native: Boolean(native), lastError, unavailable }),

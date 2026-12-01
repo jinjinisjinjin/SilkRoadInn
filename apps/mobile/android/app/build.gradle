@@ -1,5 +1,12 @@
 apply plugin: 'com.android.application'
 
+def uploadSigningFile = rootProject.file('private/upload-signing.properties')
+def uploadSigning = new Properties()
+def releaseInfo = new groovy.json.JsonSlurper().parse(rootProject.file('../../../game/playable-v0.1/data/release.json'))
+if (uploadSigningFile.exists()) {
+    uploadSigningFile.withInputStream { uploadSigning.load(it) }
+}
+
 android {
     namespace = "com.silkroadinn.game"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +14,9 @@ android {
         applicationId "com.silkroadinn.game"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 20
-        versionName "0.1.19"
+        versionCode releaseInfo.androidVersionCode
+        versionName releaseInfo.version
+        manifestPlaceholders = [silkroadAppLabel: "丝路食肆"]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,11 +24,71 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    flavorDimensions += "profile"
+    productFlavors {
+        standard {
+            dimension "profile"
+        }
+        manual {
+            dimension "profile"
+            applicationId "com.silkroadinn.manualplay"
+            manifestPlaceholders = [silkroadAppLabel: "丝路食肆·手动试玩"]
+        }
+    }
+    sourceSets {
+        manual.assets.srcDir(layout.buildDirectory.dir('generated/manualAssets'))
+    }
+    signingConfigs {
+        if (uploadSigningFile.exists()) {
+            upload {
+                storeFile file(uploadSigning.getProperty('storeFile'))
+                storePassword uploadSigning.getProperty('storePassword')
+                keyAlias uploadSigning.getProperty('keyAlias')
+                keyPassword uploadSigning.getProperty('keyPassword')
+            }
+        }
+    }
     buildTypes {
         release {
+            if (uploadSigningFile.exists()) signingConfig signingConfigs.upload
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
+    }
+}
+
+def prepareManualAssets = tasks.register('prepareManualAssets') {
+    def sourceAssets = file('src/main/assets/public')
+    def generatedAssets = layout.buildDirectory.dir('generated/manualAssets/public')
+    inputs.file(new File(sourceAssets, 'data/stamina.json'))
+    inputs.file(new File(sourceAssets, 'build-info.json'))
+    outputs.dir(generatedAssets)
+    doLast {
+        def stamina = new groovy.json.JsonSlurper().parse(new File(sourceAssets, 'data/stamina.json'))
+        if (stamina.initial.startValue != 100 || stamina.initial.max != 100) {
+            throw new GradleException('Manual overlay requires unchanged normal 100-point source assets.')
+        }
+        stamina.initial.startValue = 10000
+        stamina.initial.max = 10000
+        def target = generatedAssets.get().asFile
+        new File(target, 'data').mkdirs()
+        new File(target, 'data/stamina.json').text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(stamina))
+        def buildInfo = new groovy.json.JsonSlurper().parse(new File(sourceAssets, 'build-info.json'))
+        buildInfo.profile = 'manual-assisted-energy'
+        buildInfo.baseContentSha256 = buildInfo.remove('contentSha256')
+        new File(target, 'build-info.json').text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(buildInfo))
+    }
+}
+tasks.configureEach { task ->
+    if (task.name == 'mergeManualDebugAssets') task.dependsOn(prepareManualAssets)
+}
+
+gradle.taskGraph.whenReady { graph ->
+    if (graph.hasTask(':app:bundleManualRelease') || graph.hasTask(':app:assembleManualRelease')) {
+        throw new GradleException('The assisted-energy manual profile is for debug testing only.')
+    }
+    if ((graph.hasTask(':app:bundleStandardRelease') || graph.hasTask(':app:assembleStandardRelease')) && !uploadSigningFile.exists()) {
+        throw new GradleException('Upload signing is missing. Run npm run prepare:upload-key in apps/mobile first.')
     }
 }
 

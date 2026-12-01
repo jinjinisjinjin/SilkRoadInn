@@ -14,7 +14,7 @@
 .inn-finale::backdrop { background: rgba(22, 15, 11, .88); }
 .inn-finale-scroll { position: relative; height: 100%; overflow: hidden; }
 .inn-finale-stage { position: absolute; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; isolation: isolate; overflow: hidden; background: linear-gradient(rgba(42, 28, 20, .32), rgba(42, 28, 20, .48)), url("./assets/longscroll/base/阶段0_未修缮长卷_1254x1254.png") center / cover; transition: filter .9s ease, transform .9s ease; }
-.inn-finale-stage::before { content: ""; position: absolute; z-index: -1; inset: -12px; background: url("./assets/longscroll/states-webp/22_done_state_v0.1.webp") center / cover; filter: blur(5px) brightness(.72) saturate(.88); opacity: 0; transition: opacity 2.3s ease; }
+.inn-finale-stage::before { content: ""; position: absolute; z-index: -1; inset: -12px; background: url("./assets/longscroll/repaired-clean-v2.webp") center / cover; filter: blur(5px) brightness(.72) saturate(.88); opacity: 0; transition: opacity 2.3s ease; }
 .inn-finale.is-revealed .inn-finale-stage::before { opacity: 1; }
 .inn-finale:is(.is-envelope-visible, .is-letter-open) .inn-finale-stage { filter: brightness(.7); transform: scale(.97); pointer-events: none; }
 
