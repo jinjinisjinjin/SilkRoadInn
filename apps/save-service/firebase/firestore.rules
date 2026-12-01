@@ -1,0 +1,58 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // This is an invited-account pilot, not public registration. The deployment
+    // renderer replaces this empty list with only the dedicated test user IDs.
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.uid in [];
+    }
+    function validPayload(p) {
+      return p is map && p.board is list && p.board.size() > 0 && p.board.size() <= 256
+        && p.coins is int && p.coins >= 0 && p.coins <= 9007199254740991
+        && p.gems is int && p.gems >= 0 && p.gems <= 9007199254740991
+        && p.stamina is int && p.stamina >= 0 && p.stamina <= 9007199254740991
+        && p.completedOrders is int && p.completedOrders >= 0 && p.completedOrders <= 9007199254740991
+        && p.generationCount is int && p.generationCount >= 0 && p.generationCount <= 9007199254740991
+        && (!('completedOrderIds' in p) || p.completedOrderIds is list)
+        && (!('rewardItems' in p) || p.rewardItems is list)
+        && (!('giftPacks' in p) || p.giftPacks is list)
+        && (!('bag' in p) || p.bag is list)
+        && (!('renovationChoices' in p) || p.renovationChoices is map)
+        && (!('repairProgress' in p) || p.repairProgress is map)
+        && (!('storyFlags' in p) || p.storyFlags is map);
+    }
+    function validSnapshot(d) {
+      return d.keys().hasAll(['schemaVersion', 'revision', 'updatedAt', 'clientVersion', 'operationId', 'payloadDigest', 'fingerprint', 'payload'])
+        && d.keys().hasOnly(['schemaVersion', 'revision', 'updatedAt', 'clientVersion', 'operationId', 'payloadDigest', 'fingerprint', 'payload'])
+        && d.schemaVersion == 1 && d.revision is int && d.revision >= 1 && d.revision <= 9007199254740991
+        && d.updatedAt == request.time
+        && d.clientVersion is string && d.clientVersion.size() > 0 && d.clientVersion.size() <= 100
+        && d.operationId is string && d.operationId.matches('[A-Za-z0-9_-]{16,128}')
+        && d.payloadDigest is string && d.payloadDigest.matches('[a-f0-9]{64}')
+        && d.fingerprint is string && d.fingerprint.matches('[a-f0-9]{64}')
+        && validPayload(d.payload);
+    }
+    match /players/{uid}/saves/main {
+      allow get: if owner(uid);
+      // A new immutable receipt and the complete head must commit together.
+      allow create: if owner(uid) && validSnapshot(request.resource.data)
+        && request.resource.data.revision == 1
+        && !exists(/databases/$(database)/documents/players/$(uid)/operations/$(request.resource.data.operationId))
+        && getAfter(/databases/$(database)/documents/players/$(uid)/operations/$(request.resource.data.operationId)).data == request.resource.data;
+      allow update: if owner(uid) && validSnapshot(request.resource.data)
+        && request.resource.data.revision == resource.data.revision + 1
+        && !exists(/databases/$(database)/documents/players/$(uid)/operations/$(request.resource.data.operationId))
+        && getAfter(/databases/$(database)/documents/players/$(uid)/operations/$(request.resource.data.operationId)).data == request.resource.data;
+      // Pilot users cannot erase heads or history from the client. Account/data
+      // deletion must be enabled and accepted before any public release.
+    }
+    match /players/{uid}/operations/{operationId} {
+      allow get: if owner(uid);
+      allow create: if owner(uid) && validSnapshot(request.resource.data)
+        && operationId == request.resource.data.operationId
+        && getAfter(/databases/$(database)/documents/players/$(uid)/saves/main).data == request.resource.data;
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

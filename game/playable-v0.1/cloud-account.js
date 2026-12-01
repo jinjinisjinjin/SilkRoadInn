@@ -3,6 +3,7 @@
 (function (root) {
   "use strict";
   const BASE_KEY = "silkroad_tavern_proto_v02";
+  let activeSaveKey = null;
   const fail = code => Object.assign(new Error(code), { code });
   const copy = value => value == null ? value : JSON.parse(JSON.stringify(value));
   function canonical(value) {
@@ -15,14 +16,16 @@
     authOverride, transportFactory, reload = () => root.location.reload(), fetchImpl = root.fetch?.bind(root) }) {
     if (!config?.enabled || !eligible) return null;
     if (!/^[a-z0-9-]{1,100}$/.test(config.envId) || typeof config.clientVersion !== "string" || !config.clientVersion) throw fail("CLOUD_CONFIG_REQUIRED");
-    const endpoint = new URL(config.endpoint);
+    const firebase = config.provider === "firebase";
+    const endpoint = firebase ? null : new URL(config.endpoint);
     // Test HTTP is possible only through an explicit injected transport. The
     // game never enables it from a URL parameter or a player-editable flag.
-    if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.search || endpoint.hash
-      || !endpoint.pathname.endsWith("/game-save")) throw fail("HTTPS_REQUIRED");
-    const namespace = config.envId;
+    if (!firebase && (endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.search || endpoint.hash
+      || !endpoint.pathname.endsWith("/game-save"))) throw fail("HTTPS_REQUIRED");
+    const namespace = `${firebase ? "firebase-" : ""}${config.envId}`;
     const slots = root.SilkRoadAccountSaveSlots.createSlots({ storage, vault, namespace });
     let selected = await slots.prepare(), client = null, playing = false, transitioning = false;
+    activeSaveKey = selected.key;
     let busy = false, modal = null, entry = null, status = { phase: "guest" }, auth = null;
     let hadConflictNotice = false;
     let transitionModal = null;
@@ -40,8 +43,13 @@
       } else if (transitionModal?.open) transitionModal.close();
     }
     try {
-      auth = authOverride ?? root.SilkRoadCloudAuth.createAuth({ envId: config.envId,
-        sessionStore: root.SilkRoadCloudAuth.createSessionStore({ namespace }) });
+      if (authOverride) auth = authOverride;
+      else {
+        const sessionStore = root.SilkRoadCloudAuth.createSessionStore({ namespace });
+        auth = firebase
+          ? root.SilkRoadFirebase.createAuth({ config: config.firebase, sessionStore })
+          : root.SilkRoadCloudAuth.createAuth({ envId: config.envId, sessionStore });
+      }
       await auth.restore();
     } catch { status = { phase: "auth-required", lastError: "SESSION_UNREADABLE" }; }
     const labels = { guest: "保存在本机", idle: "等待同步", empty: "等待游戏进度", synced: "已同步", pending: "待同步",
@@ -68,12 +76,15 @@
       if (!selected.accountId || !auth || auth.accountId() !== selected.accountId) {
         setStatus({ phase: selected.accountId ? "auth-required" : "guest" }); return;
       }
-      const transport = transportFactory ? transportFactory(selected.accountId) : root.SilkRoadCloudSave.createHttpTransport({
-        endpoint: endpoint.href, getAccessToken: () => auth.getAccessToken(selected.accountId), timeoutMs: 7000,
-      });
+      const transport = transportFactory ? transportFactory(selected.accountId) : firebase
+        ? root.SilkRoadFirebase.createTransport({ config: config.firebase, accountId: selected.accountId,
+          getAccessToken: () => auth.getAccessToken(selected.accountId), inspectSnapshot: vault.inspect, timeoutMs: 10000 })
+        : root.SilkRoadCloudSave.createHttpTransport({ endpoint: endpoint.href,
+          getAccessToken: () => auth.getAccessToken(selected.accountId), timeoutMs: 7000 });
       const slot = selected.key, accountId = selected.accountId;
       client = root.SilkRoadCloudSave.createClient({ accountId: `${namespace}:${accountId}`, profile: "formal", saveKey: BASE_KEY,
         storage, clientVersion: config.clientVersion, inspectSnapshot: vault.inspect, transport,
+        debounceMs: config.syncIntervalMs ?? 2500,
         local: {
           read() {
             if (transitioning || selected.key !== slot || selected.accountId !== accountId) throw fail("ACCOUNT_CHANGED");
@@ -108,10 +119,13 @@
     function hide() { if (modal?.open && !busy) modal.close(); }
     function message(code) {
       return ({ LOGIN_INPUT_REQUIRED: "请输入账号和密码", AUTH_REQUIRED: "登录未完成，请检查账号和密码",
-        NETWORK_UNAVAILABLE: "暂时无法联网，请稍后重试", LOGIN_RATE_LIMITED: "尝试较多，请稍后再试",
+        NETWORK_UNAVAILABLE: "暂时无法联网，请稍后重试", REQUEST_TIMEOUT: "连接超时，请稍后重试",
+        LOGIN_RATE_LIMITED: "尝试较多，请稍后再试",
         SESSION_UNWRITABLE: "登录信息未保存，请重试", SECURE_SESSION_UNAVAILABLE: "请更新安装包后登录",
         GUEST_ALREADY_BOUND: "本机进度已绑定其他账号", ACCOUNT_SLOT_OCCUPIED: "此账号已有本机进度",
         STALE_CONFLICT: "进度已更新，请重新选择", CONFLICT_BACKUP_UNWRITABLE: "备份未保存，请稍后重试",
+        CLOUD_ACCESS_DENIED: "此账号暂未开通云存档", CLOUD_QUOTA_EXCEEDED: "云存档额度已用尽，进度仍在本机",
+        CLOUD_SNAPSHOT_TOO_LARGE: "存档较大，暂未同步到云端",
       })[code] ?? "操作未完成，进度仍保留在本机";
     }
     async function action(callback) {
@@ -148,8 +162,9 @@
       modal.setAttribute("aria-labelledby", "cloudAccountTitle");
       modal.innerHTML = `<div class="modal-inner cloud-account-inner">
         <button class="close" type="button" data-cloud-close aria-label="关闭存档">×</button>
-        <h2 id="cloudAccountTitle">账号存档</h2><p class="cloud-account-status" data-cloud-status></p>
-        <form><label>账号<input name="username" autocomplete="username" maxlength="100" required></label>
+        <h2 id="cloudAccountTitle">${config.pilot ? "云存档测试" : "账号存档"}</h2><p class="cloud-account-status" data-cloud-status></p>
+        ${config.pilot ? '<p class="cloud-account-pilot-notice">仅限测试账号，进度保存至 Firebase 香港区。</p>' : ""}
+        <form><label>${firebase ? "邮箱" : "账号"}<input name="username" type="${firebase ? "email" : "text"}" autocomplete="username" maxlength="100" required></label>
           <label>密码<input name="password" type="password" autocomplete="current-password" maxlength="1000" required></label>
           <label class="cloud-guest-option" data-cloud-guest-option><input name="useGuest" type="checkbox" checked>首次绑定时保留本机进度</label>
           <button class="primary" type="submit">登录并保存</button>
@@ -174,7 +189,10 @@
           if (!auth) throw fail("SECURE_SESSION_UNAVAILABLE");
           client?.dispose(); client = null;
           const accountId = await auth.signIn({ username, password });
-          if (!transportFactory) {
+          if (!transportFactory && firebase) {
+            await auth.getAccessToken(accountId);
+            await auth.verifyIdentity(accountId);
+          } else if (!transportFactory) {
             const identityUrl = new URL(endpoint.href); identityUrl.pathname = identityUrl.pathname.replace(/game-save$/, "account");
             const result = await fetchImpl(identityUrl.href, { headers: { Authorization: `Bearer ${await auth.getAccessToken(accountId)}` },
               signal: root.AbortSignal.timeout(7000), cache: "no-store", redirect: "error" });
@@ -232,5 +250,5 @@
       dispose() { client?.dispose(); },
     });
   }
-  root.SilkRoadCloudAccount = Object.freeze({ bootstrap });
+  root.SilkRoadCloudAccount = Object.freeze({ bootstrap, currentSaveKey: () => activeSaveKey });
 })(typeof window === "undefined" ? globalThis : window);

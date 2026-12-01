@@ -57,15 +57,23 @@
   }
 
   function gameState() {
-    return readJson(GAME_SAVE_KEY, {});
+    return readJson(window.SilkRoadCloudAccount?.currentSaveKey?.() || GAME_SAVE_KEY, {});
+  }
+
+  function guideSaveKey() {
+    const active = window.SilkRoadCloudAccount?.currentSaveKey?.();
+    // Account hints must follow the same local slot as gameplay. Preserve the
+    // original guest/QA/trial hint records when an account is selected.
+    return active?.startsWith("silkroad_tavern_proto_v02_account_")
+      ? `${GUIDE_SAVE_KEY}_${active.slice("silkroad_tavern_proto_v02_".length)}` : GUIDE_SAVE_KEY;
   }
 
   function guideState() {
-    return readJson(GUIDE_SAVE_KEY, {});
+    return readJson(guideSaveKey(), {});
   }
 
   function updateGuideState(patch) {
-    localStorage.setItem(GUIDE_SAVE_KEY, JSON.stringify({ ...guideState(), ...patch }));
+    localStorage.setItem(guideSaveKey(), JSON.stringify({ ...guideState(), ...patch }));
   }
 
   function retireCoreGuide(patch) {

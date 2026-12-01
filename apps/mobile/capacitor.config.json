@@ -3,7 +3,7 @@
   "appName": "丝路食肆",
   "webDir": "../../game/playable-v0.1/dist",
   "backgroundColor": "#2b1b13",
-  "loggingBehavior": "debug",
+  "loggingBehavior": "none",
   "server": {
     "androidScheme": "https"
   },
