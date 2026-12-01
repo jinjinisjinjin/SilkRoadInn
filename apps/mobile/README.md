@@ -1,6 +1,6 @@
 # SilkRoadInn Android prototype
 
-Version 0.1.24 (Android versionCode 25, internal candidate). This project bundles the production web
+Version 0.1.25 (Android versionCode 26, internal candidate). This project bundles the production web
 game for offline play using Capacitor 8.6.2. It uses the same rules and artwork
 as `game/playable-v0.1`.
 
@@ -154,3 +154,14 @@ existing saves; updates must use a matching signature and may not uninstall/clea
 
 The normal upload bundle uses the separate upload signing key; it must not be
 installed over an existing debug application by uninstalling the player app.
+
+## Invited Firebase pilot
+
+0.1.25 includes a separate debug-only cloud pilot (`com.silkroadinn.cloudpilot`).
+Ordinary and manual builds retain disabled cloud sync. The pilot requires a
+public Firebase config JSON through `SILKROAD_FIREBASE_PILOT_CONFIG`, then
+`npm run build:cloud-pilot:offline`. The overlay refuses credential fields and
+never changes the ordinary assets. Its bundled privacy notice describes the
+closed test. No user password, refresh token or administrator key is bundled.
+Account registration/recovery/deletion, production privacy declarations and
+physical-device cloud acceptance remain requirements before public rollout.

@@ -1,0 +1,14 @@
+{
+  "name": "silkroadinn-firebase-pilot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:provider": "node tests/provider.test.mjs && node tests/guide-slots.test.mjs",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-sri-save 'node tests/rules.test.mjs && node tests/transport.test.mjs'"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.4.0",
+    "firebase-tools": "15.37.0"
+  }
+}

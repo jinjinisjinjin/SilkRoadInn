@@ -34,9 +34,15 @@ android {
             applicationId "com.silkroadinn.manualplay"
             manifestPlaceholders = [silkroadAppLabel: "丝路食肆·手动试玩"]
         }
+        cloudPilot {
+            dimension "profile"
+            applicationId "com.silkroadinn.cloudpilot"
+            manifestPlaceholders = [silkroadAppLabel: "丝路食肆·云存档测试"]
+        }
     }
     sourceSets {
         manual.assets.srcDir(layout.buildDirectory.dir('generated/manualAssets'))
+        cloudPilot.assets.srcDir(layout.buildDirectory.dir('generated/cloudPilotAssets'))
     }
     signingConfigs {
         if (uploadSigningFile.exists()) {
@@ -55,6 +61,20 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
+}
+def prepareCloudPilotAssets = tasks.register('prepareCloudPilotAssets', Exec) {
+    def sourceAssets = file('src/main/assets/public')
+    def generatedAssets = layout.buildDirectory.dir('generated/cloudPilotAssets/public')
+    def configPath = System.getenv('SILKROAD_FIREBASE_PILOT_CONFIG')
+    inputs.file(new File(sourceAssets, 'build-info.json'))
+    inputs.file(file('../../scripts/prepare-cloud-pilot.mjs'))
+    inputs.file(file('../../pilot/privacy.html'))
+    if (configPath) inputs.file(file(configPath))
+    outputs.dir(generatedAssets)
+    // This overlay is generated only for the separate debug application. The
+    // ordinary and assisted-energy assets retain disabled cloud configuration.
+    commandLine 'node', file('../../scripts/prepare-cloud-pilot.mjs'),
+        sourceAssets, generatedAssets.get().asFile
 }
 
 def prepareManualAssets = tasks.register('prepareManualAssets') {
@@ -81,11 +101,15 @@ def prepareManualAssets = tasks.register('prepareManualAssets') {
 }
 tasks.configureEach { task ->
     if (task.name == 'mergeManualDebugAssets') task.dependsOn(prepareManualAssets)
+    if (task.name == 'mergeCloudPilotDebugAssets') task.dependsOn(prepareCloudPilotAssets)
 }
 
 gradle.taskGraph.whenReady { graph ->
     if (graph.hasTask(':app:bundleManualRelease') || graph.hasTask(':app:assembleManualRelease')) {
         throw new GradleException('The assisted-energy manual profile is for debug testing only.')
+    }
+    if (graph.hasTask(':app:bundleCloudPilotRelease') || graph.hasTask(':app:assembleCloudPilotRelease')) {
+        throw new GradleException('The invited-account cloud pilot is for debug testing only.')
     }
     if ((graph.hasTask(':app:bundleStandardRelease') || graph.hasTask(':app:assembleStandardRelease')) && !uploadSigningFile.exists()) {
         throw new GradleException('Upload signing is missing. Run npm run prepare:upload-key in apps/mobile first.')
