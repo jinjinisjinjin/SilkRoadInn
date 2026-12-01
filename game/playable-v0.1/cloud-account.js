@@ -119,7 +119,8 @@
     function hide() { if (modal?.open && !busy) modal.close(); }
     function message(code) {
       return ({ LOGIN_INPUT_REQUIRED: "请输入账号和密码", AUTH_REQUIRED: "登录未完成，请检查账号和密码",
-        NETWORK_UNAVAILABLE: "暂时无法联网，请稍后重试", LOGIN_RATE_LIMITED: "尝试较多，请稍后再试",
+        NETWORK_UNAVAILABLE: "暂时无法联网，请稍后重试", REQUEST_TIMEOUT: "连接超时，请稍后重试",
+        LOGIN_RATE_LIMITED: "尝试较多，请稍后再试",
         SESSION_UNWRITABLE: "登录信息未保存，请重试", SECURE_SESSION_UNAVAILABLE: "请更新安装包后登录",
         GUEST_ALREADY_BOUND: "本机进度已绑定其他账号", ACCOUNT_SLOT_OCCUPIED: "此账号已有本机进度",
         STALE_CONFLICT: "进度已更新，请重新选择", CONFLICT_BACKUP_UNWRITABLE: "备份未保存，请稍后重试",
