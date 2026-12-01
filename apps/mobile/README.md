@@ -1,6 +1,6 @@
 # SilkRoadInn Android prototype
 
-Version 0.1.15 (Android versionCode 16). This project bundles the production web
+Version 0.1.24 (Android versionCode 25, internal candidate). This project bundles the production web
 game for offline play using Capacitor 8.6.2. It uses the same rules and artwork
 as `game/playable-v0.1`.
 
@@ -22,10 +22,47 @@ npm ci
 npm run build:android
 ```
 
-The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk`.
+The debug APK is written to `android/app/build/outputs/apk/standard/debug/app-standard-debug.apk`.
 Use `npm run open:android` to open this project in Android Studio. The offline
 build command, `npm run build:android:offline`, requires dependencies already
 cached on the development machine.
+
+## Google Play candidate
+
+The upload bundle uses the same normal resources and local-save protection as
+the Android prototype. Cloud sync remains disabled; no player account, ads SDK
+or in-app billing is enabled. The candidate is not yet uploaded or published.
+
+```sh
+npm run prepare:upload-key
+npm run build:play:offline
+```
+
+The signed bundle is written to
+`android/app/build/outputs/bundle/standardRelease/app-standard-release.aab`. The upload key and
+its signing properties live in the ignored `android/private` directory with
+owner-only access. Keep a secure backup of this directory before deleting or
+moving this worktree. The key helper retains an existing complete key and
+refuses to replace partial signing files. It never prints passwords. Default
+debug builds continue using their existing debug signature.
+
+Version0.1.24 targets API36. The local checks verify the bundle signature,
+expected upload certificate, production build mode, normal 100-point starting
+stamina/cap, disabled cloud config, non-debuggable manifest and absence of
+private signing files in the bundle. These checks do not establish Play review
+approval or replace testing of Play-generated APKs.
+
+At the last Console check registration had not completed. Registration, identity
+verification, hosted privacy-policy publication and app-content declarations
+remain pending. Public contact and the bundled privacy page are configured in0.1.24.
+New personal-account production access also requires the applicable real closed
+test period. Store copy and a privacy draft are saved under
+`output/playwright/google-play-preparation-20261201`; those drafts are not
+public policies or submitted declarations.
+
+The upload key is separate from the existing debug installation signature.
+Do not uninstall an existing player installation merely to try this candidate;
+preserve its progress before any future signing-channel migration.
 
 Run `npm run sync:android` after web changes to rebuild and copy the bundled
 web assets. Assets, dependencies, build output, machine-specific SDK paths and
@@ -98,3 +135,22 @@ update requires the same signing key as the previous build.
 签到未领取日期显示纸包；点击今日礼包或底部按钮只领取一次，再播放约1.4秒开封动画。奖励与领取凭据在动画开始前保存，关闭、刷新或后台中断都不会补发或丢失奖励。系统减少动态效果时使用短淡出。已领取的旧档保留原记录与奖励内容。
 
 本轮也整合熟客交单后留礼、点击拆礼、顾客离场，以及铜币下方的回礼标。正式包仍使用正常资源，10000体力仅属于分离的手动试玩包。
+
+## 0.1.24 unified profiles
+
+`game/playable-v0.1/data/release.json` is the shared version and public contact source.
+The web build checks package versions and writes `build-info.json`; Gradle reads
+the same version and versionCode. Settings exposes the version and an offline
+privacy page, with a user-initiated mail link. The public hosted privacy URL
+still depends on publishing this web release; a bundled page is not a deployed URL.
+
+The standard profile keeps `com.silkroadinn.game` and normal 100 energy.
+`npm run build:manual:offline` produces
+`android/app/build/outputs/apk/manual/debug/app-manual-debug.apk`, retaining
+`com.silkroadinn.manualplay` and its existing debug signature. Only a generated
+manual asset overlay sets starting/max energy to10000; production source data
+remains100. Manual release bundles are refused. Both profiles retain their own
+existing saves; updates must use a matching signature and may not uninstall/clear data.
+
+The normal upload bundle uses the separate upload signing key; it must not be
+installed over an existing debug application by uninstalling the player app.

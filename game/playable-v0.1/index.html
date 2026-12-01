@@ -12,9 +12,9 @@
     <meta name="theme-color" content="#2b1b13" />
     <style>html,body{margin:0;background:#2b1b13}</style>
     <link rel="icon" href="./assets/hubing_lv02_lubing_cutout.png" type="image/png" />
-    <link rel="stylesheet" href="./styles.css?v=top-ruby-20261115" />
+    <link rel="stylesheet" href="./styles.css?v=internal-0.1.21-20261202" />
     <link rel="stylesheet" href="./daily-shop.css?v=shop-progression-20261115" />
-    <link rel="stylesheet" href="./activity.css?v=gift-below-coins-20261130" />
+    <link rel="stylesheet" href="./activity.css?v=equipment-gifts-20261130" />
     <link rel="stylesheet" href="./weekly-checkin.css?v=paper-parcel-opening-20261130" />
     <link rel="stylesheet" href="./renown-event.css?v=caravan-renown-v8-poster" />
     <link rel="stylesheet" href="./repair-progress.css?v=repair-progress-v5-brass-close" />
@@ -26,7 +26,7 @@
     <link rel="stylesheet" href="./inn-map-ui.css?v=phone-layout-center-20261115" />
     <link rel="stylesheet" href="./longscroll-characters.css?v=repair-halo-v2-phone-fit-v1-renewal-v1-cast-journey-v1" />
     <link rel="stylesheet" href="./inn-finale.css?v=inn-finale-v9" />
-    <link rel="stylesheet" href="./new-player-guide.css?v=post-repair-action-v1" />
+    <link rel="stylesheet" href="./new-player-guide.css?v=keeper-material-bubble-20261130" />
     <link rel="stylesheet" href="./generator-chain-qa.css?v=generator-chain-v1" />
     <link rel="stylesheet" href="./reward-bag.css?v=bag-count-live-20261115" />
     <link rel="preload" href="./assets/ui/reward_bag_brocade_frame_v1.png" as="image" />
@@ -58,7 +58,7 @@
               <span class="board-stamina-timer"><span id="boardStaminaTimerLabel">下次 +1</span><strong id="boardStaminaTimerValue">02:00</strong></span>
               <button id="staminaPlusBtn" class="resource-plus" aria-label="补充驼铃">+</button>
             </span>
-            <span class="resource-pill plus-resource ruby-resource"><i class="ruby-icon" aria-hidden="true"></i><b id="gems">0</b><button id="gemPlusBtn" class="resource-plus" aria-label="补充红宝石">+</button></span>
+            <span class="resource-pill ruby-resource"><i class="ruby-icon" aria-hidden="true"></i><b id="gems">0</b></span>
             <button id="dailyPouchBtn" class="daily-pouch-entry" type="button" aria-label="打开驿站小铺" title="打开驿站小铺">
               <img src="./assets/ui/shop_entry_stall_v1.png" alt="" />
             </button>
@@ -66,7 +66,7 @@
               <span class="renown-seal" aria-hidden="true">荐</span>
               <b id="renownEventBadge" class="renown-event-badge">0/10</b>
             </button>
-            <button id="soundToggleBtn" class="sound-toggle" type="button" data-sound="none" aria-label="声音设置" title="声音设置" aria-controls="audioSettingsPanel" aria-expanded="false">
+            <button id="soundToggleBtn" class="sound-toggle" type="button" data-sound="none" aria-label="设置" title="设置" aria-controls="audioSettingsPanel" aria-expanded="false">
               <span aria-hidden="true">♪</span>
             </button>
             <button id="productionMultiplier" class="production-multiplier" type="button" data-multiplier="1" aria-label="手动生成器产出倍率，当前×1，点击切换">×1</button>
@@ -154,8 +154,8 @@
               <button id="innStaminaPlusBtn" class="inn-resource-plus" aria-label="补充驼铃">+</button>
             </span>
             <span class="inn-gem-sound-group">
-              <span class="inn-resource-pill"><i class="ruby-icon" aria-hidden="true"></i><b id="innGems">0</b><button id="innGemPlusBtn" class="inn-resource-plus" aria-label="补充红宝石">+</button></span>
-              <button id="innSoundToggleBtn" class="sound-toggle" type="button" data-sound="none" aria-label="声音设置" title="声音设置" aria-controls="audioSettingsPanel" aria-expanded="false">
+              <span class="inn-resource-pill"><i class="ruby-icon" aria-hidden="true"></i><b id="innGems">0</b></span>
+              <button id="innSoundToggleBtn" class="sound-toggle" type="button" data-sound="none" aria-label="设置" title="设置" aria-controls="audioSettingsPanel" aria-expanded="false">
                 <span aria-hidden="true">♪</span>
               </button>
             </span>
@@ -195,9 +195,9 @@
           <img src="./assets/ui/weekly_checkin_travel_pass_v1.png" alt="" />
         </button>
       </section>
-      <section class="audio-settings-panel" id="audioSettingsPanel" aria-label="声音设置" hidden>
+      <section class="audio-settings-panel" id="audioSettingsPanel" aria-label="设置" hidden>
         <header>
-          <strong>声音设置</strong>
+          <strong>设置</strong>
         </header>
         <button id="bgmToggleBtn" class="audio-setting-row" type="button" data-sound="none" aria-pressed="true">
           <span class="audio-setting-icon" aria-hidden="true">♫</span>
@@ -209,6 +209,11 @@
           <span class="audio-setting-copy"><b>操作音效</b><small>合成、点击与进出店铺</small></span>
           <span class="audio-setting-switch" aria-hidden="true"><i></i></span>
         </button>
+        <div class="settings-links">
+          <button id="privacyOpenBtn" type="button">隐私说明</button>
+          <a id="contactDeveloper" hidden>联系开发者</a>
+        </div>
+        <small id="gameVersion" class="settings-version"></small>
       </section>
       <div class="page-door-transition" id="pageDoorTransition" aria-hidden="true" hidden>
         <div class="page-door page-door-left"><i></i></div>
@@ -234,7 +239,7 @@
             <p>辛苦了。流沙驿的门，终于能为赶路的人敞开了。</p>
           </div>
           <div class="inn-finale-panorama" id="innFinalePanorama" aria-label="完整修缮后的流沙驿长卷">
-            <img class="inn-finale-after" src="./assets/longscroll/states-webp/22_done_state_v0.1.webp" alt="焕然一新的流沙驿全景" />
+            <img class="inn-finale-after" src="./assets/longscroll/repaired-clean-v2.webp" alt="焕然一新的流沙驿全景" />
             <img class="inn-finale-before" src="./assets/longscroll/base/阶段0_未修缮长卷_1254x1254.png" alt="" />
             <span class="inn-finale-panorama-caption">流沙驿 · 修缮全景</span>
           </div>
@@ -639,7 +644,6 @@
           </div>
         </section>
         <div id="storageFooter" class="storage-footer">
-          <button id="storageInviteBtn" class="storage-invite-card" type="button">邀请新用户</button>
           <button id="storageUnlockBtn" class="storage-unlock-card" type="button">
             <i class="ruby-icon" aria-hidden="true"></i><b id="storageUnlockPrice">5</b>
           </button>
@@ -749,35 +753,10 @@
         </button>
       </div>
     </dialog>
-    <dialog id="rubyRechargeModal" class="modal ruby-recharge-modal" aria-labelledby="rubyRechargeTitle">
-      <div class="modal-inner ruby-recharge-inner">
-        <button class="close" data-close="rubyRechargeModal" aria-label="关闭红宝石商铺">×</button>
-        <header class="currency-panel-head ruby-panel-head">
-          <img src="./assets/ui/bonus_ruby_lv01.png" alt="" />
-          <span>红宝石商铺</span>
-          <h2 id="rubyRechargeTitle">补充红宝石</h2>
-        </header>
-        <div class="ruby-current-balance">
-          <span>当前持有</span><i class="ruby-icon" aria-hidden="true"></i><b id="rubyRechargeBalance">0</b>
-        </div>
-        <p class="currency-panel-intro"><i aria-hidden="true"></i>商铺筹备中</p>
-        <div class="ruby-recharge-grid" aria-label="红宝石充值档位">
-          <button type="button" disabled>
-            <span>红宝石小袋</span>
-            <img class="ruby-pack-image" src="./assets/ui/bonus_ruby_lv01.png" alt="" />
-            <em>暂未开放</em>
-          </button>
-          <button type="button" disabled>
-            <span>商旅宝匣</span>
-            <img class="ruby-pack-image" src="./assets/ui/bonus_ruby_lv02.png" alt="" />
-            <em>暂未开放</em>
-          </button>
-          <button type="button" disabled>
-            <span>掌柜宝箱</span>
-            <img class="ruby-pack-image" src="./assets/ui/bonus_ruby_lv03.png" alt="" />
-            <em>暂未开放</em>
-          </button>
-        </div>
+    <dialog id="privacyModal" class="modal privacy-modal" aria-label="隐私说明">
+      <div class="privacy-inner">
+        <button class="close" data-close="privacyModal" aria-label="关闭隐私说明">×</button>
+        <iframe id="privacyFrame" title="丝路食肆隐私说明"></iframe>
       </div>
     </dialog>
     <dialog id="pieceDetailModal" class="modal piece-detail-modal">
@@ -792,13 +771,20 @@
 
     <script src="./chapter-story.js?v=full-playtest-fixes-20261010"></script>
     <script src="./historical-notes.js?v=historical-notes-v10"></script>
-    <script src="./new-player-guide.js?v=copy-audit-20261011"></script>
+    <script src="./new-player-guide.js?v=keeper-material-bubble-20261130"></script>
     <script src="./seven-day-activity.js?v=activity-pacing-20261112"></script>
     <script src="./progression-help.js?v=lean-ui-20261011"></script>
     <script src="./activity-ui.js?v=activity-pacing-20261112"></script>
-    <script src="./regular-customer-gifts.js?v=tap-to-open-20261130"></script>
+    <script src="./regular-customer-gifts.js?v=equipment-gifts-20261130"></script>
+    <script src="./generator-order-gifts.js?v=equipment-gifts-20261130"></script>
     <script src="./weekly-checkin-gifts.js?v=paper-parcel-opening-20261130"></script>
     <script src="./save-vault.js?v=native-save-v1-20261116"></script>
-    <script src="./app.js?v=bag-backdrop-20261130"></script>
+    <link rel="stylesheet" href="./cloud-account.css?v=pilot-20261201" />
+    <script src="./cloud-config.js?v=pilot-20261201"></script>
+    <script src="./cloud-save.js?v=conflict-choice-20261201"></script>
+    <script src="./cloud-auth.js?v=pilot-20261201"></script>
+    <script src="./account-save-slots.js?v=pilot-20261201"></script>
+    <script src="./cloud-account.js?v=pilot-20261201"></script>
+    <script src="./app.js?v=internal-0.1.21-20261202"></script>
   </body>
 </html>

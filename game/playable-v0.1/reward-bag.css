@@ -126,6 +126,11 @@
   box-shadow: none;
 }
 
+/* Enlarged transparent material art must not steal a neighboring slot's hit area. */
+.bag-modal .bag-slot .bag-item-art,
+.bag-modal .bag-slot .bag-item-art img,
+.bag-modal .bag-slot .bag-stack-count { pointer-events: none; }
+
 .bag-modal .bag-slot:nth-child(6n) { border-right: 0; }
 .bag-modal .bag-slot:focus-visible { outline: 2px solid #7c9b77; outline-offset: -3px; }
 

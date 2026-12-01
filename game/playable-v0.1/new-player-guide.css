@@ -213,6 +213,78 @@
     drop-shadow(0 0 9px rgba(197, 125, 48, 0.72));
 }
 
+/* A single optional sentence; every board cell remains interactive. */
+.new-player-guide-layer:is(.generator-merge-guide, .material-merge-guide) .new-player-guide-card {
+  width:min(252px,calc(100% - 16px)); min-height:0;
+  grid-template-columns:minmax(0,1fr) 28px; gap:5px;
+  padding:5px 6px 5px 10px; border-width:1px;
+  box-shadow:0 2px 6px rgba(44,25,13,.16); pointer-events:none;
+}
+.generator-merge-guide .new-player-guide-portrait-frame,
+.generator-merge-guide .new-player-guide-copy small,
+.generator-merge-guide .new-player-guide-card::before,
+.generator-merge-guide .new-player-guide-card::after { display:none; }
+.material-merge-guide .new-player-guide-portrait-frame,
+.material-merge-guide .new-player-guide-copy small,
+.material-merge-guide .new-player-guide-card::before,
+.material-merge-guide .new-player-guide-card::after { display:none; }
+.generator-merge-guide .new-player-guide-copy p { font-size:12px; line-height:1.5; }
+.generator-merge-guide .new-player-guide-skip { width:28px; height:28px; align-self:center; pointer-events:auto; }
+.generator-merge-guide .new-player-guide-pointer.drag-path { animation-iteration-count:2; }
+.material-merge-guide .new-player-guide-copy p { font-size:12px; line-height:1.5; }
+.material-merge-guide .new-player-guide-skip { width:28px; height:28px; align-self:center; pointer-events:auto; }
+.material-merge-guide.has-result .new-player-guide-card { grid-template-columns:minmax(0,1fr) 32px 28px; }
+.new-player-guide-result { display:block; width:32px; height:32px; object-fit:contain; pointer-events:none; }
+.new-player-guide-result[hidden] { display:none; }
+.material-merge-guide .new-player-guide-pointer.drag-path { animation-iteration-count:1; }
+.new-player-guide-layer.material-merge-guide.keeper-material-intro .new-player-guide-card {
+  width:min(288px,calc(100% - 16px)); grid-template-columns:38px minmax(0,1fr);
+  gap:9px; padding:0; border:0; background:none; box-shadow:none;
+}
+.material-merge-guide.keeper-material-intro .new-player-guide-portrait-frame {
+  display:block; width:38px; height:38px; padding:0; overflow:hidden;
+  border:1px solid #b88b4e; border-radius:50%; background:#f2dfb4;
+  filter:none; box-shadow:0 1px 4px rgba(58,34,17,.18);
+}
+.material-merge-guide.keeper-material-intro .new-player-guide-portrait-frame::after { display:none; }
+.material-merge-guide.keeper-material-intro .new-player-guide-portrait {
+  position:absolute; left:-70%; top:-22%; width:240%; height:240%;
+  max-width:none; max-height:none; object-fit:contain; border-radius:0;
+}
+.material-merge-guide.keeper-material-intro .new-player-guide-copy {
+  position:relative; box-sizing:border-box; min-height:38px;
+  justify-content:center; padding:8px 32px 8px 11px;
+  border:1px solid #be955f; border-radius:10px; background:#fff3d3;
+  box-shadow:0 2px 6px rgba(44,25,13,.14);
+}
+.material-merge-guide.keeper-material-intro .new-player-guide-copy::before {
+  content:""; position:absolute; top:13px; left:-5px; width:8px; height:8px;
+  transform:rotate(45deg); background:#fff3d3;
+  border-left:1px solid #be955f; border-bottom:1px solid #be955f;
+}
+.material-merge-guide.keeper-material-intro .new-player-guide-skip {
+  position:absolute; right:4px; top:50%; transform:translateY(-50%);
+}
+.material-bag-guide {
+  display:grid; grid-template-columns:minmax(0,1fr) 28px; align-items:center;
+  min-height:32px; margin:0 3px 4px; color:#6b4826;
+  font:600 12px/1.5 "Songti SC","STSong",serif;
+}
+.material-bag-guide[hidden] { display:none; }
+.material-bag-guide button {
+  width:28px; height:28px; min-height:28px; padding:0; border:0;
+  background:transparent; box-shadow:none; color:inherit; font:20px/1 Arial,sans-serif;
+}
+#bagList .material-bag-target { outline:2px solid #d4a04e; outline-offset:-2px; background:rgba(234,190,99,.15); }
+#rewardBagBtn.material-bag-notice { animation:materialBagNotice .65s ease-in-out 2; }
+@keyframes materialBagNotice {
+  50% { filter:drop-shadow(0 0 7px #ffe1a0); transform:scale(1.035); }
+}
+@media (prefers-reduced-motion:reduce) {
+  #rewardBagBtn.material-bag-notice { animation:none; outline:2px solid #e1b66c; }
+  .material-merge-guide .new-player-guide-pointer { display:none; }
+}
+
 .cell.locked.new-player-guide-target {
   filter: saturate(1.08) brightness(1.1);
   box-shadow:

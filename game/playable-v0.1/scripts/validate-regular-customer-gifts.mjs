@@ -16,6 +16,7 @@ const c = createContext({ state, byId: new Map(read('items').items.map(item => [
   isRepairCompleted: id => Boolean(state.renovationChoices[id]),
   orderDemandLinesUnlocked: order => order?.demand.every(d => c.byId.has(d.itemId)) && !c.blocked.has(order.id),
   blocked: new Set(), calculatedOrderCoinReward: order => order.demand.reduce((n,d) => n + 2 ** c.byId.get(d.itemId).level * d.quantity, 0),
+  hasWaitingGeneratorGift: () => false,
 });
 function load(name) { const start=app.indexOf(`function ${name}(`); assert.ok(start>=0,name); runInContext(app.slice(start,app.indexOf('\n}',start)+2),c); }
 for (const name of ['getOrder','generatorMaterialItemId','buildConfiguredGeneratorMaterialItems','bonusCoinId','coinRewardPieceIds','mappedGiftMaterialId','orderProgressGiftOutputs','grantRewardItem']) load(name);
@@ -46,7 +47,7 @@ c.blocked.clear();c.syncRegularCustomerGifts();assert.equal(state.regularCustome
 Object.assign(c, { activeStoryChapter:()=>1,currentOrderCoinReward:()=>20,
  countItem:id=>state.board.filter(x=>x===id).length,
  removeItems:(id,n)=>{for(let i=0;i<n;i++)state.board[state.board.indexOf(id)]=null;},
- recordActivity(){},recordGeneratorOrderProgress(){},showCoinBurst(){},recordRecentOrder(){},recordCaravanRenownOrder(){},syncGeneratorProgressRewards(){},keeper(){},syncVisibleOrders(){},syncCaravanRenownOrders(){},render(){},toast(){},maybePromptRepairGuide(){},historicalNoteForOrder:()=>null,
+ recordActivity(){},recordGeneratorOrderProgress(){},showCoinBurst(){},recordRecentOrder(){},recordCaravanRenownOrder(){},syncGeneratorProgressRewards:()=>[],hasWaitingGeneratorGift:()=>false,keeper(){},syncVisibleOrders(){},syncCaravanRenownOrders(){},render(){},toast(){},maybePromptRepairGuide(){},historicalNoteForOrder:()=>null,
  saveState:()=>{c.saved=json(state);},
  guestPresentationPosition:()=>1,queueGuestDeparture:()=>{},playSfx(){},
  showRegularCustomerGiftReceived:pack=>{assert.ok(c.saved.claimedOrderProgressPacks.includes(pack.id),'Receipt saved before visual feedback');assert.deepEqual(c.saved.rewardItems,json(state.rewardItems),'Contents saved before visual feedback');},
