@@ -223,15 +223,15 @@
         <h2 id="cloudAccountTitle">${config.pilot ? "云存档测试" : "账号存档"}</h2><p class="cloud-account-status" data-cloud-status></p>
         ${config.pilot ? '<p class="cloud-account-pilot-notice">仅限测试账号，进度保存至 Firebase 香港区。</p>' : ""}
         ${accountManagement ? '<p class="cloud-account-email" data-cloud-email hidden></p><nav class="cloud-auth-tabs" data-cloud-auth-tabs aria-label="账号方式"><button type="button" data-cloud-view="login">登录</button><button type="button" data-cloud-view="register">注册</button></nav>' : ""}
-        <form><label>${firebase ? "邮箱" : "账号"}<input name="username" type="${firebase ? "email" : "text"}" autocomplete="username" maxlength="100" required></label>
+        <form method="dialog"><label>${firebase ? "邮箱" : "账号"}<input name="username" type="${firebase ? "email" : "text"}" autocomplete="username" maxlength="100" required></label>
           <label>密码<input name="password" type="password" autocomplete="current-password" maxlength="1000" required></label>
           <label class="cloud-guest-option" data-cloud-guest-option><input name="useGuest" type="checkbox" checked>首次绑定时保留本机进度</label>
           <button class="primary" type="submit">登录并保存</button>
         </form>
         ${accountManagement ? '<p class="cloud-account-provider" data-cloud-provider>云存档由 Firebase 提供 · <button type="button" data-cloud-privacy>隐私说明</button></p>' : ""}
         ${accountManagement ? `<button type="button" class="cloud-text-button" data-cloud-forgot>忘记密码</button>
-        <form data-cloud-reset hidden><label>邮箱<input name="email" type="email" autocomplete="email" maxlength="100" required></label><button type="submit" class="primary">发送重置邮件</button><button type="button" class="cloud-text-button" data-cloud-return>返回登录</button></form>
-        <section data-cloud-delete hidden><p>删除账号与云存档，完成后返回原本机档。</p><form data-cloud-delete-form><label>邮箱<input name="username" type="email" autocomplete="username" maxlength="100"></label><label>密码<input name="password" type="password" autocomplete="current-password" maxlength="1000"></label><button type="submit" class="primary cloud-delete-confirm">确认删除</button><button type="button" class="cloud-text-button" data-cloud-delete-back>返回</button></form></section>` : ""}
+        <form method="dialog" data-cloud-reset hidden><label>邮箱<input name="email" type="email" autocomplete="email" maxlength="100" required></label><button type="submit" class="primary">发送重置邮件</button><button type="button" class="cloud-text-button" data-cloud-return>返回登录</button></form>
+        <section data-cloud-delete hidden><p>删除账号与云存档，完成后返回原本机档。</p><form method="dialog" data-cloud-delete-form><label>邮箱<input name="username" type="email" autocomplete="username" maxlength="100"></label><label>密码<input name="password" type="password" autocomplete="current-password" maxlength="1000"></label><button type="submit" class="primary cloud-delete-confirm">确认删除</button><button type="button" class="cloud-text-button" data-cloud-delete-back>返回</button></form></section>` : ""}
         <div class="cloud-account-actions" data-cloud-actions><button type="button" data-cloud-sync>立即同步</button>
           <button type="button" data-cloud-switch>切换账号</button><button type="button" data-cloud-logout>退出账号</button></div>
         ${accountManagement ? '<button type="button" class="cloud-text-button cloud-delete-link" data-cloud-delete-open hidden>删除账号</button>' : ""}

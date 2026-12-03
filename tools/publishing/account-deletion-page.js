@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   const form=document.querySelector('#deleteForm'),result=document.querySelector('#result'),button=form.querySelector('[type="submit"]'),reset=document.querySelector('#resetButton');
-  let auth,lifecycle;
+  let auth,lifecycle,ready=false;
   const errors={AUTH_REQUIRED:'请检查邮箱和密码',AUTH_IDENTITY_CHANGED:'请使用原账号继续删除',NETWORK_UNAVAILABLE:'暂时无法联网，请稍后重试',REQUEST_TIMEOUT:'连接超时，请稍后重试',LOGIN_RATE_LIMITED:'尝试较多，请稍后再试',RECENT_LOGIN_REQUIRED:'请重新输入密码',CLOUD_ACCESS_DENIED:'暂时无法删除，请联系开发者',DELETION_STATE_UNREADABLE:'删除记录无法读取，请联系开发者'};
   function render(){
     const pending=lifecycle?.pending(),local=pending?.stage==='local',email=auth?.profile?.()?.email;
@@ -15,6 +15,7 @@
     lifecycle=window.SilkRoadAccountDeletion.createLifecycle({namespace,storage:sessionStorage,auth,
       transportFor:accountId=>window.SilkRoadFirebase.createTransport({config:window.SilkRoadPublicProject,publicAccounts:true,accountId,getAccessToken:()=>auth.getAccessToken(accountId),inspectSnapshot:()=>null}),completeLocal:async()=>({})});
     render();
+    ready=true;
     void auth.restore().then(render).catch(()=>{result.textContent='登录信息无法读取，请联系开发者';button.disabled=true;reset.disabled=true;});
   } catch { result.textContent='页面暂不可用，请联系开发者';button.disabled=true;reset.disabled=true; }
   reset.addEventListener('click',async()=>{
@@ -34,4 +35,5 @@
     }catch(cause){result.textContent=errors[cause?.code]||'删除尚未完成，请重试或联系开发者';}
     finally{button.disabled=false;reset.disabled=false;render();}
   });
+  if(ready){button.disabled=false;reset.disabled=false;}
 })();
