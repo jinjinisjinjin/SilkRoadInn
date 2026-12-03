@@ -41,7 +41,6 @@ android {
         }
     }
     sourceSets {
-        standard.assets.srcDir(layout.buildDirectory.dir('generated/publicAccountAssets'))
         manual.assets.srcDir(layout.buildDirectory.dir('generated/manualAssets'))
         cloudPilot.assets.srcDir(layout.buildDirectory.dir('generated/cloudPilotAssets'))
     }
@@ -63,15 +62,31 @@ android {
         }
     }
 }
-def preparePublicAccountAssets = tasks.register('preparePublicAccountAssets', Exec) {
-    def sourceAssets = file('src/main/assets/public')
-    def generatedAssets = layout.buildDirectory.dir('generated/publicAccountAssets/public')
-    inputs.file(new File(sourceAssets, 'build-info.json'))
-    inputs.file(new File(sourceAssets, 'cloud-config.js'))
-    inputs.file(file('../../scripts/prepare-public-accounts.mjs'))
-    inputs.file(file('../../public/firebase.json'))
-    outputs.dir(generatedAssets)
-    commandLine 'node', file('../../scripts/prepare-public-accounts.mjs'), sourceAssets, generatedAssets.get().asFile
+abstract class PreparePublicAccountAssets extends DefaultTask {
+    @InputDirectory abstract DirectoryProperty getSourceAssets()
+    @InputFile abstract RegularFileProperty getPreparationScript()
+    @InputFile abstract RegularFileProperty getFirebaseConfig()
+    @OutputDirectory abstract DirectoryProperty getOutputDirectory()
+    @javax.inject.Inject abstract org.gradle.process.ExecOperations getExecOperations()
+
+    @TaskAction void prepare() {
+        execOperations.exec {
+            commandLine 'node', preparationScript.get().asFile, sourceAssets.get().asFile,
+                outputDirectory.get().dir('public').asFile
+        }
+    }
+}
+// Register generated assets through AGP, so both packaging and release lint know
+// their producer. Each variant gets its own output directory and task.
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    if (variant.flavorName == 'standard') {
+        def prepareAssets = tasks.register("prepare${variant.name.capitalize()}PublicAccountAssets", PreparePublicAccountAssets) {
+            sourceAssets.set(layout.projectDirectory.dir('src/main/assets/public'))
+            preparationScript.set(layout.projectDirectory.file('../../scripts/prepare-public-accounts.mjs'))
+            firebaseConfig.set(layout.projectDirectory.file('../../public/firebase.json'))
+        }
+        variant.sources.assets.addGeneratedSourceDirectory(prepareAssets) { task -> task.outputDirectory }
+    }
 }
 def prepareCloudPilotAssets = tasks.register('prepareCloudPilotAssets', Exec) {
     def sourceAssets = file('src/main/assets/public')
@@ -111,7 +126,6 @@ def prepareManualAssets = tasks.register('prepareManualAssets') {
     }
 }
 tasks.configureEach { task ->
-    if (task.name == 'mergeStandardDebugAssets' || task.name == 'mergeStandardReleaseAssets') task.dependsOn(preparePublicAccountAssets)
     if (task.name == 'mergeManualDebugAssets') task.dependsOn(prepareManualAssets)
     if (task.name == 'mergeCloudPilotDebugAssets') task.dependsOn(prepareCloudPilotAssets)
 }
