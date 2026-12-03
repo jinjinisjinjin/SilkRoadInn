@@ -63,7 +63,16 @@
       else storage.setItem(selectedKey, JSON.stringify(next));
       return { accountId, key, reloadRequired: key !== selected.key };
     }
-    return Object.freeze({ prepare, select, keyFor,
+    async function forgetAccount(accountId) {
+      if (!prepared || typeof vault.eraseAccount !== "function") throw failure("ACCOUNT_STORAGE_REQUIRED");
+      const key = await keyFor(accountId);
+      await vault.eraseAccount(key);
+      storage.removeItem(`silkroad_new_player_guide_v1_${key.slice(`${BASE_KEY}_`.length)}`);
+      if (readSelection()?.accountId === accountId) storage.removeItem(selectedKey);
+      if (storage.getItem(guestClaimKey) === accountId) storage.removeItem(guestClaimKey);
+      return { reloadRequired: selected?.accountId === accountId };
+    }
+    return Object.freeze({ prepare, select, keyFor, forgetAccount,
       current: () => selected ? { ...selected } : null });
   }
   const api = Object.freeze({ createSlots });

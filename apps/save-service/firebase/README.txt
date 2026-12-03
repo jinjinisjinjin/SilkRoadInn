@@ -1,39 +1,23 @@
-SilkRoadInn Firebase closed save pilot
+SilkRoadInn optional Firebase accounts (0.1.26)
 
-Scope
-- Optional Firebase Auth password provider and Firestore REST transport for the existing full-snapshot sync engine.
-- cloud-config.js remains disabled in ordinary builds. Only an explicit isolated pilot overlay enables it; no URL parameter enables cloud access.
-- Standard and assisted-energy Android installations have not been replaced by this work.
-- Spark account, no billing upgrade, Functions, SMS, Analytics, Gemini, service-account key or admin credential required.
+See docs/cloud-save-integration.md for integration and release checks.
 
-Authentication and writes
-- Native refresh credentials use the existing Android Keystore-backed SecureSessionPlugin. Web pilot storage is isolated by environment and browser context.
-- Firebase validates ID tokens; Firestore rules check the invited authenticated UID.
-- Each save atomically commits a full head and an immutable exact-retry receipt with a server timestamp. Current updateTime/revision preconditions reject concurrent overwrites.
-- Maximum payload 700000 UTF-8 bytes. Oversize/corruption/permission failures leave local progress intact.
-- A missing document is different from a missing database. Only a document-specific NOT_FOUND means an empty account.
-- The guide reads the selected gameplay slot; account guide hints do not overwrite guest/other-account hints.
+Spark project; no administrator key, Functions or billing upgrade required. Standard Android debug/release overlays enable optional accounts. Preview/manual and invited pilot profiles remain separate. Public owner-only data lives under accounts/{uid}; legacy invited players/{uid} is preserved and pilot UIDs cannot use the public scope.
 
-Local verification (Node 22+, JDK 21+)
-1. npm ci
-2. npm run test:provider
-3. npm run test:rules
-The official emulator runs on 127.0.0.1:8186 under demo-sri-save. No live credentials are used in these tests.
+Public writes atomically update the head and one of 16 bounded receipts. Aged-out operations conflict rather than overwrite newer progress. Auth supports signup, login, reset, password reauthentication, deletion and protected refresh credentials.
 
-Deployment
-- Create a Standard (default) Firestore database in production/locked mode. This pilot uses asia-east2, Hong Kong.
-- Render firestore.rules by replacing the EMPTY invited-UID list with explicitly invited test accounts. The committed template grants nobody access.
-- Publish the rendered rules and the payload index exemptions for saves and operations. Do not deploy a public test-mode ruleset.
-- The pilot config is public project identification only: provider firebase, enabled true, pilot true, envId project ID, firebase {projectId, apiKey, databaseId}, clientVersion, syncIntervalMs 15000.
-- The web API key is public configuration, not an administrator secret. Never bundle user passwords, refresh credentials or service-account keys.
+Deletion freezes writes with an immutable minimal UID/time marker, removes head and all 16 receipts, deletes identity, then erases the account-local slot, native generations and sync/conflict metadata. A non-secret journal allows retry. Guest and other accounts survive. Other devices' offline caches cannot be remotely guaranteed erased. No unlimited history, anti-cheat, payment validation or admin-delete trigger is implied.
 
-Before public rollout
-- Keep this closed pilot separate from a production player project.
-- Implement and accept account registration/recovery/verification and complete account/data deletion (including receipt history), then update privacy policy, consent and store Data Safety declarations.
-- Bound/clean immutable operation history before scaling. Every successful save currently retains another full snapshot; the Spark free quota is not unlimited player capacity.
-- Add abuse controls/App Check where supported, operational monitoring and a documented retention/recovery procedure.
-- Accept Android native cloud login, process death/background recovery, upgrades and two physical devices. Browser contexts do not prove physical-device or native-session behavior.
-- Mainland China network reliability has not been accepted. This Firebase pilot targets the overseas plan under discussion.
+Tests (Node 22+, JDK 21+):
+  npm ci
+  npm run test:provider
+  npm run test:rules
+Official emulators use demo-sri-save, Firestore :8186, Auth :9098, localhost only. Reset tests use OOB codes, not real emails.
 
-Evidence location (local only)
-output/playwright/firebase-save-20261202 at the parent playtest workspace contains live-provider-result.json, browser evidence, private synthetic fixtures and checkpoints. Never commit the private directory or browser profiles.
+Render deployment rules:
+  node render-rules.mjs OUTPUT INVITED_UIDS_JSON --public
+The checked-in template denies public access. Keep the explicit legacy pilot UID list; deploy owner-scoped rules and payload index exemptions, never global test-mode rules.
+
+Publish matching privacy/deletion pages; accept live isolated accounts, standard APK upgrade preservation and two-device behavior before public release. Emulator results alone do not prove live/native acceptance.
+
+apps/mobile/public/firebase.json contains public project identification only. Never commit passwords, refresh tokens, browser profiles or deployment credentials. Evidence is kept outside source in the parent playtest output directory.

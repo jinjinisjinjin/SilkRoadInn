@@ -18,6 +18,17 @@
 .cloud-account-conflict p { margin: 8px 0; font-size: 13px; color: #806742; }
 .cloud-account-error { min-height: 1.4em; margin: 12px 0 0; color: #a1402d; font-size: 14px; }
 .cloud-account-inner button:disabled { opacity: .6; }
+.cloud-account-inner [hidden] { display: none !important; }
+.cloud-auth-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+.cloud-auth-tabs button { flex: 1; min-height: 44px; border: 1px solid #bda477; border-radius: 8px; background: #fff5dc; color: #65462c; font-size: 16px; }
+.cloud-auth-tabs button[aria-pressed="true"] { background: #745735; color: #fff5dc; }
+.cloud-text-button { display: block; min-height: 44px; padding: 8px 0; border: 0; background: transparent; color: #745735; font-size: 14px; }
+.cloud-account-email { overflow-wrap: anywhere; font-size: 14px; }
+.cloud-delete-link { margin-top: 12px; }
+.cloud-account-inner .cloud-delete-confirm { background: #8d4433; }
+.cloud-account-provider { margin: 10px 0 0; color: #806742; font-size: 12px; }
+.cloud-account-provider button { border: 0; padding: 8px 0; min-height: 40px; background: transparent; color: #745735; font: inherit; text-decoration: underline; }
+.cloud-account-error[data-success] { color: #456945; }
 .cloud-transition-modal { width: min(84vw, 320px); padding: 0; text-align: center; }
 .cloud-transition-modal .modal-inner { padding: 24px; }
 .cloud-transition-modal button { width: 100%; min-height: 44px; }

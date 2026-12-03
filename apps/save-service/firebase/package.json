@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:provider": "node tests/provider.test.mjs && node tests/guide-slots.test.mjs",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-sri-save 'node tests/rules.test.mjs && node tests/transport.test.mjs'"
+    "test:provider": "node tests/provider.test.mjs && node tests/guide-slots.test.mjs && node tests/accounts.test.mjs",
+    "test:rules": "firebase emulators:exec --only firestore,auth --project demo-sri-save 'node tests/rules.test.mjs && node tests/transport.test.mjs && node tests/public-rules.test.mjs && node tests/auth-emulator.test.mjs'"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "6.0.0",
