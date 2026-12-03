@@ -1,9 +1,9 @@
 {
-  "version": "0.1.25",
-  "androidVersionCode": 26,
+  "version": "0.1.26",
+  "androidVersionCode": 27,
   "channel": "internal",
   "developerName": "丝路食肆",
   "supportEmail": "1500965817@qq.com",
-  "privacyUpdatedAt": "2026-12-02",
+  "privacyUpdatedAt": "2026-12-03",
   "privacyReady": true
 }

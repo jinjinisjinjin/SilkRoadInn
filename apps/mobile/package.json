@@ -1,7 +1,7 @@
 {
   "name": "silkroadinn-mobile",
   "private": true,
-  "version": "0.1.25",
+  "version": "0.1.26",
   "description": "Android installation project for the verified SilkRoadInn web game",
   "scripts": {
     "build:web": "node ../../game/playable-v0.1/scripts/build-production.mjs",
@@ -15,7 +15,8 @@
     "test:save": "node scripts/test-native-save.mjs",
     "build:manual:offline": "npm run sync:android && node scripts/build-android.mjs --manual --offline",
     "build:cloud-pilot:offline": "npm run sync:android && node scripts/build-android.mjs --cloud-pilot --offline",
-    "test:cloud-pilot-build": "node scripts/test-cloud-pilot-build.mjs"
+    "test:cloud-pilot-build": "node scripts/test-cloud-pilot-build.mjs",
+    "test:public-build": "node scripts/test-public-accounts-build.mjs"
   },
   "dependencies": {
     "@capacitor/android": "8.6.2",

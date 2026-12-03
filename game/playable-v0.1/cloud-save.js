@@ -19,6 +19,17 @@
     return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
   }
 
+  function eraseAccountStorage({ storage, accountId, saveKey = SAVE_KEY }) {
+    if (typeof accountId !== "string" || !accountId || accountId.length > 200 || saveKey !== SAVE_KEY
+      || typeof storage?.removeItem !== "function" || typeof storage.key !== "function"
+      || !Number.isInteger(storage.length)) throw error("ACCOUNT_STORAGE_REQUIRED");
+    const prefix = `silkroad_cloud_conflict_v1:${encodeURIComponent(accountId)}:`;
+    const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index))
+      .filter(key => typeof key === "string" && key.startsWith(prefix));
+    storage.removeItem(`silkroad_cloud_sync_v1:${encodeURIComponent(accountId)}:${saveKey}`);
+    for (const key of keys) storage.removeItem(key);
+  }
+
   function createClient({ accountId, profile, saveKey = SAVE_KEY, storage, local, transport,
     inspectSnapshot, clientVersion, debounceMs = 2500, retryMs = 5000, onStatus = () => {} }) {
     if (profile !== "formal" || saveKey !== SAVE_KEY) throw error("TEST_SAVE_BLOCKED");
@@ -247,6 +258,11 @@
     } catch { throw error("SYNC_METADATA_UNREADABLE"); }
 
     return Object.freeze({ sync, resolveConflict, status, getConflict: () => clone(conflict),
+      async forgetLocalData() {
+        if (!disposed) throw error("SYNC_IN_PROGRESS");
+        if (running) await running;
+        eraseAccountStorage({ storage, accountId, saveKey });
+      },
       start() { if (!started && !disposed) { started = true; root.addEventListener?.("online", onOnline); schedule(0); } },
       notifyLocalSaved() {
         localGeneration += 1;
@@ -293,7 +309,7 @@
     return Object.freeze({ read: ({ signal } = {}) => request("GET", null, signal),
       write: (operation, { signal } = {}) => request("PUT", operation, signal) });
   }
-  const api = Object.freeze({ createClient, createHttpTransport });
+  const api = Object.freeze({ createClient, createHttpTransport, eraseAccountStorage });
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (root.document) root.SilkRoadCloudSave = api;
 })(typeof window === "undefined" ? globalThis : window);

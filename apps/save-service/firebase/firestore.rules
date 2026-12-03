@@ -3,9 +3,29 @@ service cloud.firestore {
   match /databases/{database}/documents {
     // This is an invited-account pilot, not public registration. The deployment
     // renderer replaces this empty list with only the dedicated test user IDs.
+    function pilotUser() {
+      return request.auth != null && request.auth.uid in [];
+    }
     function owner(uid) {
-      return request.auth != null && request.auth.uid == uid
-        && request.auth.uid in [];
+      return request.auth != null && request.auth.uid == uid && pilotUser();
+    }
+    function publicEnabled() { return false; } // Render only after public-account acceptance.
+    function publicOwner(uid) {
+      return publicEnabled() && request.auth != null && request.auth.uid == uid && !pilotUser();
+    }
+    function deleting(uid) {
+      return exists(/databases/$(database)/documents/accountDeletions/$(uid));
+    }
+    function activePublicOwner(uid) {
+      return publicOwner(uid) && !deleting(uid);
+    }
+    function recentlyAuthenticated() {
+      return request.auth.token.auth_time is int
+        && request.time.toMillis() >= request.auth.token.auth_time * 1000
+        && request.time.toMillis() - request.auth.token.auth_time * 1000 < 300000;
+    }
+    function boundedReceipt(uid, revision) {
+      return /databases/$(database)/documents/accounts/$(uid)/receipts/$(string(revision % 16));
     }
     function validPayload(p) {
       return p is map && p.board is list && p.board.size() > 0 && p.board.size() <= 256
@@ -52,6 +72,37 @@ service cloud.firestore {
       allow create: if owner(uid) && validSnapshot(request.resource.data)
         && operationId == request.resource.data.operationId
         && getAfter(/databases/$(database)/documents/players/$(uid)/saves/main).data == request.resource.data;
+    }
+    match /accounts/{uid}/saves/main {
+      allow get: if publicOwner(uid);
+      allow create: if activePublicOwner(uid) && validSnapshot(request.resource.data)
+        && request.resource.data.revision == 1
+        && getAfter(boundedReceipt(uid, request.resource.data.revision)).data == request.resource.data;
+      allow update: if activePublicOwner(uid) && validSnapshot(request.resource.data)
+        && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.operationId != resource.data.operationId
+        && getAfter(boundedReceipt(uid, request.resource.data.revision)).data == request.resource.data;
+      allow delete: if publicOwner(uid) && deleting(uid) && recentlyAuthenticated();
+    }
+    match /accounts/{uid}/receipts/{slot} {
+      allow get: if publicOwner(uid) && slot.matches('([0-9]|1[0-5])');
+      allow create, update: if activePublicOwner(uid) && slot.matches('([0-9]|1[0-5])')
+        && validSnapshot(request.resource.data)
+        && int(slot) == request.resource.data.revision % 16
+        && getAfter(/databases/$(database)/documents/accounts/$(uid)/saves/main).data == request.resource.data
+        && (!exists(/databases/$(database)/documents/accounts/$(uid)/saves/main)
+          || request.resource.data.revision == get(/databases/$(database)/documents/accounts/$(uid)/saves/main).data.revision + 1);
+      allow delete: if publicOwner(uid) && slot.matches('([0-9]|1[0-5])') && deleting(uid) && recentlyAuthenticated();
+    }
+    // Keep only the opaque UID and server time to deny still-valid tokens
+    // after identity deletion. No email or game snapshot is retained here.
+    match /accountDeletions/{uid} {
+      allow get: if publicOwner(uid);
+      allow create: if publicOwner(uid) && recentlyAuthenticated()
+        && request.resource.data.keys().hasOnly(['version', 'requestedAt'])
+        && request.resource.data.keys().hasAll(['version', 'requestedAt'])
+        && request.resource.data.version == 1 && request.resource.data.requestedAt == request.time;
+      allow update, delete: if false;
     }
     match /{document=**} { allow read, write: if false; }
   }

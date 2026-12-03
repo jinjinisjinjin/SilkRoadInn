@@ -54,6 +54,7 @@
 
   function createVault({ storage, nativeProvider = () => null, warn = () => {}, onUnavailable = () => {} }) {
     const entries = new Map();
+    const erasing = new Set(), eraseEpochs = new Map();
     let native;
     let queue = Promise.resolve(true);
     let lastError = null;
@@ -97,6 +98,7 @@
 
     function write(key, raw) {
       validKey(key);
+      if (erasing.has(key)) throw failure("Account save is being removed");
       const parsed = inspect(raw);
       if (!parsed) throw failure("Refusing an invalid game snapshot");
       const entry = entries.get(key);
@@ -115,6 +117,8 @@
 
     async function prepare(key, { reset = false } = {}) {
       validKey(key);
+      if (erasing.has(key)) throw failure("Account save is being removed");
+      const eraseEpoch = eraseEpochs.get(key) ?? 0;
       if (entries.has(key)) return entries.get(key).raw;
       native = nativeProvider();
       if (reset) {
@@ -134,6 +138,7 @@
           throw failure("Native backup could not be checked");
         }
       } else if (storageError) throw failure("Game storage cannot be read");
+      if (erasing.has(key) || (eraseEpochs.get(key) ?? 0) !== eraseEpoch) throw failure("Account save was removed during loading");
       let revision = primary?.revision ?? 0;
       const backups = [];
       for (const record of result.snapshots || []) {
@@ -163,8 +168,21 @@
       return entries.get(key).raw;
     }
 
+    async function eraseAccount(key) {
+      if (!/^silkroad_tavern_proto_v02_account_[a-f0-9]{64}$/.test(key)) throw failure("Only an account slot may be removed");
+      if (erasing.has(key)) throw failure("Account removal is already running");
+      erasing.add(key); eraseEpochs.set(key, (eraseEpochs.get(key) ?? 0) + 1);
+      try {
+        await queue;
+        if (native) {
+          if (typeof native.eraseAccount !== "function") throw failure("Native account removal is unavailable");
+          await native.eraseAccount({ key });
+        }
+        storage.removeItem(key); entries.delete(key);
+      } finally { erasing.delete(key); }
+    }
     return Object.freeze({
-      prepare, write, inspect,
+      prepare, write, inspect, eraseAccount,
       read: key => entries.get(key)?.raw ?? storage.getItem(key),
       flush: () => queue,
       status: () => ({ native: Boolean(native), lastError, unavailable }),

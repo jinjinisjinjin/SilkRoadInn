@@ -41,6 +41,7 @@ android {
         }
     }
     sourceSets {
+        standard.assets.srcDir(layout.buildDirectory.dir('generated/publicAccountAssets'))
         manual.assets.srcDir(layout.buildDirectory.dir('generated/manualAssets'))
         cloudPilot.assets.srcDir(layout.buildDirectory.dir('generated/cloudPilotAssets'))
     }
@@ -61,6 +62,16 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
+}
+def preparePublicAccountAssets = tasks.register('preparePublicAccountAssets', Exec) {
+    def sourceAssets = file('src/main/assets/public')
+    def generatedAssets = layout.buildDirectory.dir('generated/publicAccountAssets/public')
+    inputs.file(new File(sourceAssets, 'build-info.json'))
+    inputs.file(new File(sourceAssets, 'cloud-config.js'))
+    inputs.file(file('../../scripts/prepare-public-accounts.mjs'))
+    inputs.file(file('../../public/firebase.json'))
+    outputs.dir(generatedAssets)
+    commandLine 'node', file('../../scripts/prepare-public-accounts.mjs'), sourceAssets, generatedAssets.get().asFile
 }
 def prepareCloudPilotAssets = tasks.register('prepareCloudPilotAssets', Exec) {
     def sourceAssets = file('src/main/assets/public')
@@ -100,6 +111,7 @@ def prepareManualAssets = tasks.register('prepareManualAssets') {
     }
 }
 tasks.configureEach { task ->
+    if (task.name == 'mergeStandardDebugAssets' || task.name == 'mergeStandardReleaseAssets') task.dependsOn(preparePublicAccountAssets)
     if (task.name == 'mergeManualDebugAssets') task.dependsOn(prepareManualAssets)
     if (task.name == 'mergeCloudPilotDebugAssets') task.dependsOn(prepareCloudPilotAssets)
 }

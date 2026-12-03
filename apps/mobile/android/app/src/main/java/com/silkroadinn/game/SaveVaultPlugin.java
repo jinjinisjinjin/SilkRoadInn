@@ -47,4 +47,9 @@ public class SaveVaultPlugin extends Plugin {
         try { store.clearTestKey(call.getString("key")); call.resolve(); }
         catch (Exception error) { call.reject("Cannot reset test save backup", error); }
     }
+
+    @PluginMethod public void eraseAccount(PluginCall call) {
+        try { store.eraseAccountKey(call.getString("key")); call.resolve(); }
+        catch (Exception error) { call.reject("Cannot erase account save backup", error); }
+    }
 }

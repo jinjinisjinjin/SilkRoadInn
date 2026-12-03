@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {runInNewContext} from 'node:vm';import{webcrypto}from'node:crypto';
+function load(name){const module={exports:{}};runInNewContext(readFileSync(new URL('../../../../game/playable-v0.1/'+name,import.meta.url),'utf8'),{module,crypto:webcrypto,TextEncoder,AbortController,URLSearchParams,setTimeout,clearTimeout});return module.exports;}
+const config={projectId:'demo-sri-save',apiKey:'a'.repeat(39)},session={value:null,get:async()=>session.value,put:async v=>{session.value=v},remove:async()=>{session.value=null}};
+const fetchImpl=(url,opts)=>fetch(url.replace('https://identitytoolkit.googleapis.com','http://127.0.0.1:9098/identitytoolkit.googleapis.com').replace('https://securetoken.googleapis.com','http://127.0.0.1:9098/securetoken.googleapis.com').replace('https://firestore.googleapis.com','http://127.0.0.1:8186'),opts);
+const {createAuth,createTransport}=load('firebase-cloud.js'),{inspect}=load('save-vault.js'),{createLifecycle}=load('account-deletion.js');
+const email='account-'+webcrypto.randomUUID()+'@example.test',oldPassword=webcrypto.randomUUID(),newPassword=webcrypto.randomUUID();let auth=createAuth({config,sessionStore:session,fetchImpl});
+await auth.restore();const uid=await auth.signUp({username:email,password:oldPassword});assert.equal(await auth.verifyIdentity(uid),uid);
+await assert.rejects(auth.signUp({username:email,password:oldPassword}),e=>e.code==='EMAIL_IN_USE');
+await auth.sendPasswordReset(email);
+const codes=await(await fetch('http://127.0.0.1:9098/emulator/v1/projects/demo-sri-save/oobCodes')).json();const code=codes.oobCodes.find(v=>v.email===email&&v.requestType==='PASSWORD_RESET');assert(code);
+assert((await fetchImpl('https://identitytoolkit.googleapis.com/v1/accounts:resetPassword?key='+config.apiKey,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({oobCode:code.oobCode,newPassword})})).ok);
+await auth.signOut();await assert.rejects(auth.signIn({username:email,password:oldPassword}),e=>e.code==='AUTH_REQUIRED');await auth.signIn({username:email,password:newPassword});
+auth=createAuth({config,sessionStore:session,fetchImpl});assert.equal(await auth.restore(),uid);const oldToken=await auth.getAccessToken(uid);
+const transport=createTransport({config,accountId:uid,publicAccounts:true,getAccessToken:()=>auth.getAccessToken(uid),inspectSnapshot:inspect,fetchImpl});
+const payload={board:['gen_mill_01',null],coins:20,gems:36,stamina:90,completedOrders:3,generationCount:8};
+await transport.write({schemaVersion:1,baseRevision:0,operationId:'actual-auth-emulator-'+webcrypto.randomUUID(),clientVersion:'0.1.26',payload});assert.equal((await transport.read()).payload.coins,20);
+const data=new Map(),storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+let localCleaned=false;await createLifecycle({namespace:'emulator',storage,auth,transportFor:()=>transport,completeLocal:async()=>{localCleaned=true}}).run({accountId:uid,password:newPassword});
+assert(localCleaned);assert.equal(session.value,null);assert.equal(data.size,0);
+await assert.rejects(auth.signIn({username:email,password:newPassword}),e=>e.code==='AUTH_REQUIRED');
+const old=createTransport({config,accountId:uid,publicAccounts:true,getAccessToken:async()=>oldToken,inspectSnapshot:inspect,fetchImpl});await assert.rejects(old.read(),e=>['ACCOUNT_DELETION_PENDING','AUTH_REQUIRED','CLOUD_ACCESS_DENIED'].includes(e.code));
+console.log('Official Auth + Firestore emulators: real signup/identity, duplicate email, reset OOB/new password, refresh after restart, authenticated save and full account deletion passed; no real email sent.');

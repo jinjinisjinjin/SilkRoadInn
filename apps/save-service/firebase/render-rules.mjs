@@ -1,0 +1,10 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+const [target,idsArg,...options]=process.argv.slice(2);
+if(!target||!idsArg||options.some(v=>v!=='--public'))throw Error('Usage: node render-rules.mjs OUTPUT INVITED_UIDS_JSON [--public]');
+const ids=JSON.parse(readFileSync(idsArg,'utf8'));
+if(!Array.isArray(ids)||!ids.length||ids.some(id=>!/^[A-Za-z0-9_-]{1,100}$/.test(id)))throw Error('Explicit pilot UIDs required');
+let rules=readFileSync(new URL('./firestore.rules',import.meta.url),'utf8');
+if(rules.split('request.auth.uid in []').length!==2)throw Error('Unexpected pilot rule template');
+rules=rules.replace('request.auth.uid in []','request.auth.uid in '+JSON.stringify(ids));
+if(options.includes('--public'))rules=rules.replace('function publicEnabled() { return false; }','function publicEnabled() { return true; }');
+writeFileSync(target,rules);console.log('Rendered owner-scoped rules; public accounts '+(options.includes('--public')?'enabled':'disabled')+'.');

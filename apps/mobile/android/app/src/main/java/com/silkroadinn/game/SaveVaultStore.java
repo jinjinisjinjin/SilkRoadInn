@@ -114,6 +114,16 @@ public final class SaveVaultStore {
     public synchronized void clearTestKey(String key) throws IOException {
         checkKey(key);
         if (key.equals("silkroad_tavern_proto_v02")) throw new IOException("Normal save cannot be reset");
+        clearKeyFiles(key);
+    }
+
+    public synchronized void eraseAccountKey(String key) throws IOException {
+        checkKey(key);
+        if (!key.matches("silkroad_tavern_proto_v02_account_[a-f0-9]{64}")) throw new IOException("Only an account save can be erased");
+        clearKeyFiles(key);
+    }
+
+    private void clearKeyFiles(String key) throws IOException {
         for (File file : Arrays.asList(slot(key, 0), slot(key, 1), temporary(key))) {
             if (file.exists() && !file.delete()) throw new IOException("Could not reset test backup");
         }

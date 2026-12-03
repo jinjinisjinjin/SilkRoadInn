@@ -52,6 +52,14 @@ public class SaveVaultStoreTest {
             Files.copy(store.read(KEY).snapshots.get(0).source.toPath(),qaFile.toPath(),StandardCopyOption.REPLACE_EXISTING);
             check(store.read(qa).hasFiles && store.read(qa).snapshots.isEmpty(), "File from another key cannot be restored");
             store.clearTestKey(qa);check(!store.read(qa).hasFiles,"QA reset only clears its own files");check(store.read(KEY).snapshots.get(0).revision==40,"Normal save survives QA reset");
+            String accountA=KEY+"_account_"+"a".repeat(64), accountB=KEY+"_account_"+"b".repeat(64);
+            store.write(accountA,1,"account-a");store.write(accountA,2,"account-a-new");store.write(accountB,1,"account-b");
+            fails(()->store.eraseAccountKey(KEY));fails(()->store.eraseAccountKey(qa));
+            store.eraseAccountKey(accountA);store.eraseAccountKey(accountA);
+            SaveVaultStore reopened=new SaveVaultStore(root.toFile());
+            check(!reopened.read(accountA).hasFiles,"Both deleted account generations stay erased after reopening");
+            check(reopened.read(accountB).snapshots.size()==1,"Other account survives deletion");
+            check(reopened.read(KEY).snapshots.get(0).revision==40,"Original guest survives account deletion");
             fails(()->store.write(KEY,41,"x".repeat(SaveVaultStore.MAX_BYTES+1)));
             for(SaveVaultStore.Snapshot snapshot:store.read(KEY).snapshots)Files.write(snapshot.source.toPath(),new byte[]{0});
             check(store.read(KEY).hasFiles && store.read(KEY).snapshots.isEmpty(),"All corrupt is distinct from never saved");
