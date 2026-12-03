@@ -1,5 +1,12 @@
 {
   "status": "draft-not-submitted",
+  "ownerSelections": {
+    "confirmedAt": "2026-12-03",
+    "distributionCountries": ["HK", "TW", "SG"],
+    "targetAgeGroups": ["13-15", "16-17", "18+"],
+    "audienceDescription": "13岁及以上的休闲玩家",
+    "gameplayLanguages": ["zh-CN"]
+  },
   "locales": {
     "zh-CN": {
       "title": "丝路食肆",
