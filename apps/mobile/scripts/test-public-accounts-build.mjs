@@ -10,6 +10,6 @@ try{
  const window={};runInNewContext(readFileSync(join(target,'cloud-config.js'),'utf8'),{window});assert.equal(window.SilkRoadCloudConfig.accountManagement,true);assert.equal(window.SilkRoadCloudConfig.envId,'demo-sri-save-public');assert.equal(window.SilkRoadCloudConfig.pilot,undefined);
  for(const name of ['password','refreshToken','private_key','credentials'])assert.notEqual(run({...settings,[name]:'forbidden'}).status,0);
  assert.notEqual(run(settings,source,source).status,0);assert.equal(JSON.parse(readFileSync(join(target,'build-info.json'),'utf8')).profile,'standard-public-accounts');
- const gradle=readFileSync(new URL('../android/app/build.gradle',import.meta.url),'utf8');assert(gradle.includes("standard.assets.srcDir(layout.buildDirectory.dir('generated/publicAccountAssets'))"));assert(gradle.includes("task.name == 'mergeStandardReleaseAssets'"));
+ const gradle=readFileSync(new URL('../android/app/build.gradle',import.meta.url),'utf8');assert(gradle.includes("variant.flavorName == 'standard'"));assert(gradle.includes('variant.sources.assets.addGeneratedSourceDirectory(prepareAssets)'));
  console.log('Public account build: standard debug/release overlay, separate namespace, disabled preview/manual source and credential rejection passed.');
 }finally{rmSync(root,{recursive:true,force:true})}

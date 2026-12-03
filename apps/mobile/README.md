@@ -1,6 +1,6 @@
 # SilkRoadInn Android prototype
 
-Version 0.1.25 (Android versionCode 26, internal candidate). This project bundles the production web
+Version 0.1.26 (Android versionCode 27, internal candidate). This project bundles the production web
 game for offline play using Capacitor 8.6.2. It uses the same rules and artwork
 as `game/playable-v0.1`.
 
@@ -29,9 +29,11 @@ cached on the development machine.
 
 ## Google Play candidate
 
-The upload bundle uses the same normal resources and local-save protection as
-the Android prototype. Cloud sync remains disabled; no player account, ads SDK
-or in-app billing is enabled. The candidate is not yet uploaded or published.
+The standard upload bundle uses normal resources and local-save protection,
+with optional public email accounts and Firebase save sync enabled by a generated
+standard-flavor overlay. Source/browser previews remain cloud-disabled. There
+is no ads SDK, analytics SDK or in-app billing. Building a candidate does not
+upload or publish it.
 
 ```sh
 npm run prepare:upload-key
@@ -46,19 +48,19 @@ moving this worktree. The key helper retains an existing complete key and
 refuses to replace partial signing files. It never prints passwords. Default
 debug builds continue using their existing debug signature.
 
-Version0.1.24 targets API36. The local checks verify the bundle signature,
+Version0.1.26 targets API36. Candidate checks must verify the bundle signature,
 expected upload certificate, production build mode, normal 100-point starting
-stamina/cap, disabled cloud config, non-debuggable manifest and absence of
+stamina/cap, enabled standard public-account config, non-debuggable manifest and absence of
 private signing files in the bundle. These checks do not establish Play review
 approval or replace testing of Play-generated APKs.
 
-At the last Console check registration had not completed. Registration, identity
-verification, hosted privacy-policy publication and app-content declarations
-remain pending. Public contact and the bundled privacy page are configured in0.1.24.
-New personal-account production access also requires the applicable real closed
-test period. Store copy and a privacy draft are saved under
-`output/playwright/google-play-preparation-20261201`; those drafts are not
-public policies or submitted declarations.
+The 2026-12-03 Console check confirmed an existing personal developer account;
+its home still requests a trader declaration, Android device verification and
+contact phone verification. Public privacy and account-deletion pages exist.
+App-content declarations, audience, countries and applicable real closed testing
+remain to be completed. See `docs/play-publication.md`. Regenerate current store
+copy with `node tools/publishing/prepare-store-listing.mjs` from the repository
+root; earlier 0.1.24 local-only store drafts are obsolete.
 
 The upload key is separate from the existing debug installation signature.
 Do not uninstall an existing player installation merely to try this candidate;
