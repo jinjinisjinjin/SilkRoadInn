@@ -210,7 +210,7 @@ const BOARD_COLUMNS = 7;
 const BOARD_ROWS = 9;
 const BOARD_SIZE = BOARD_COLUMNS * BOARD_ROWS;
 const BOARD_REVEAL_SCHEMA_VERSION = 1;
-const BOARD_LAYOUT_VERSION = 2;
+const BOARD_LAYOUT_VERSION = 4;
 const STORAGE_FREE_SLOTS = 8;
 const ACTIVE_BOARD_COLUMNS = 3;
 const ACTIVE_BOARD_ROWS = 3;
@@ -709,8 +709,7 @@ const LOCKED_CELL_ITEM_ROWS = [
   ["spice_02_ziran_mo", "meat_02_roumi_xian", "material_dairy_02", "dairy_03_laojiang", "fruit_02_gan_putao", "drink_02_putaojiang", "dairy_02_rumi"],
 ];
 
-// New boards keep the same buried inventory. Move early milk and mill parts
-// farther out so the first reveals can be matched with the starting mill.
+// Version 2 moved nine pieces without changing the original inventory.
 const OPENING_LOCKED_CELL_ITEMS = Object.freeze({
   14: "dairy_01_milk",
   15: "hubing_03_humabing",
@@ -722,6 +721,41 @@ const OPENING_LOCKED_CELL_ITEMS = Object.freeze({
   41: "dairy_01_milk",
   43: "material_mill_01",
 });
+
+// V3. Rows run top to bottom. Only the two loose parts start on the board.
+// The exposed second stage is reachable whichever way the first pair merges.
+// Its landing reveals the third stage, then the mill uncovers dough on the left.
+const MILL_START_CELLS = [38, 39];
+const MILL_FIRST_LOCK = 31;
+const MILL_OPENING_ROWS_V3 = [
+  ["hubing_04_youhubing", "meat_03_roupu", "fruit_03_yezao", "dairy_03_laojiang", "spice_03_hujiao_li", "drink_03_sanlejiang", "bonus_ruby_01"],
+  ["hubing_04_youhubing", "dairy_02_rumi", "material_mill_02", "hubing_03_humabing", "material_dairy_02", "fruit_02_gan_putao", "hubing_04_youhubing"],
+  ["bonus_stamina_02", "hubing_02_lubing", "hubing_03_humabing", "hubing_04_youhubing", "hubing_03_humabing", "dairy_01_milk", "material_mill_01"],
+  ["bonus_coin_01", "hubing_01_dough", "hubing_02_lubing", "hubing_03_humabing", "hubing_01_dough", "hubing_03_humabing", "fruit_01_putao"],
+  ["hubing_03_humabing", "hubing_01_dough", "material_mill_03", "material_mill_02", "hubing_02_lubing", "hubing_02_lubing", "dairy_02_rumi"],
+  ["hubing_04_youhubing", "hubing_02_lubing", "hubing_03_humabing", "material_mill_01", "material_mill_01", "hubing_03_humabing", "dairy_01_milk"],
+  ["spice_01_huma", "material_mill_01", "dairy_02_rumi", "hubing_02_lubing", "hubing_01_dough", "fruit_01_putao", "fruit_02_gan_putao"],
+  ["dairy_03_laojiang", "material_dairy_01", "hubing_04_youhubing", "spice_02_ziran_mo", "material_dairy_01", "dairy_01_milk", "fruit_03_yezao"],
+  ["spice_02_ziran_mo", "meat_02_roumi_xian", "material_dairy_02", "dairy_03_laojiang", "fruit_02_gan_putao", "drink_02_putaojiang", "dairy_02_rumi"],
+].flat();
+
+// V4 keeps the assembly route. Food can reach every frontier without spending
+// a finite part. The three later Lv3 parts only border their own food line:
+// a first half-pack alone must never make a generator ahead of its repair.
+const MILL_OPENING_ROWS_V4 = [
+  ["meat_06_suzhi_yanglei", "material_meat_03", "meat_03_roupu", "spice_05_xiangliao_yan", "drink_05_mijiang", "material_drink_03", "drink_07_xiangyaojiu"],
+  ["meat_02_roumi_xian", "meat_01_yangrou_luan", "material_meat_01", "spice_02_ziran_mo", "material_drink_02", "drink_03_sanlejiang", "drink_02_putaojiang"],
+  ["bonus_stamina_02", "hubing_02_lubing", "hubing_04_youhubing", "hubing_06_yangrouhubing", "dairy_04_ganlao", "drink_01_putaozhi", "fruit_06_mijian_guo"],
+  ["bonus_coin_01", "hubing_01_dough", "hubing_02_lubing", "dairy_02_rumi", "dairy_03_laojiang", "fruit_01_putao", "fruit_03_yezao"],
+  ["material_mill_01", "hubing_01_dough", "material_mill_03", "material_mill_02", "hubing_02_lubing", "hubing_05_congchihubing", "fruit_02_gan_putao"],
+  ["material_mill_02", "dairy_01_milk", "hubing_03_humabing", "material_mill_01", "material_mill_01", "hubing_03_humabing", "material_dairy_03"],
+  ["spice_01_huma", "hubing_04_youhubing", "hubing_02_lubing", "hubing_03_humabing", "hubing_01_dough", "dairy_02_rumi", "fruit_04_wuhuaguo"],
+  ["spice_04_jiaochi_jiang", "material_mill_01", "dairy_03_laojiang", "material_dairy_02", "dairy_04_ganlao", "fruit_02_gan_putao", "material_fruit_03"],
+  ["spice_07_xiyu_xiangliao_xia", "spice_02_ziran_mo", "dairy_06_milao", "dairy_05_suyou", "bonus_ruby_01", "fruit_05_guopu_pan", "fruit_07_hutao_miguo"],
+].flat();
+
+// Hidden contents live here, not in the save. Pin old games to their own map.
+const MILL_LAYOUTS = Object.freeze({ 3: MILL_OPENING_ROWS_V3, 4: MILL_OPENING_ROWS_V4 });
 
 const state = {
   items: [],
@@ -3230,11 +3264,22 @@ function initializeCaravanRenownQaScenario() {
   }
 }
 
-function defaultState() {
+function startingBoard(layoutVersion) {
   const board = Array(BOARD_SIZE).fill(null);
-  board[starterGeneratorIndex()] = "gen_mill_01";
+  const layout = MILL_LAYOUTS[layoutVersion];
+  if (layout) {
+    for (const index of MILL_START_CELLS) board[index] = layout[index];
+  } else {
+    board[starterGeneratorIndex()] = "gen_mill_01";
+  }
+  return board;
+}
+
+function defaultState() {
+  // Preset QA scenes supply their own items on the previous 3×3 play area.
+  const layoutVersion = ISOLATED_QA_MODE ? 2 : BOARD_LAYOUT_VERSION;
   return {
-    board,
+    board: startingBoard(layoutVersion),
     bag: Array(STORAGE_FREE_SLOTS).fill(null),
     rewardItems: [],
     giftPacks: [],
@@ -3243,9 +3288,9 @@ function defaultState() {
     splitterToolCharges: {},
     bubbleStates: {},
     unlockedCells: [],
-    revealedCells: initialRevealedCells(),
+    revealedCells: initialRevealedCells(layoutVersion),
     boardRevealSchemaVersion: BOARD_REVEAL_SCHEMA_VERSION,
-    boardLayoutVersion: BOARD_LAYOUT_VERSION,
+    boardLayoutVersion: layoutVersion,
     visibleOrders: [REPAIR_GATE_SEQUENCE[0]],
     orderArrivalSupport: normalizeOrderArrivalSupport(null, 0),
     unlockedCodex: ["codex_hubing_01"],
@@ -3421,8 +3466,10 @@ function loadState() {
   const loadedBag = normalizeStorageSlots(data.bag, data.unlockedStorageSlots)
     .map((itemId) => isGeneratorPiece(byId.get(itemId)) ? null : itemId);
   const loadedUnlockedCells = normalizeUnlockedCells(data.unlockedCells);
+  const layoutVersion = Number.isInteger(data.boardLayoutVersion) && (data.boardLayoutVersion === 2 || MILL_LAYOUTS[data.boardLayoutVersion])
+    ? data.boardLayoutVersion : 1;
   Object.assign(state, {
-    board: normalizeBoard(data.board),
+    board: Array.isArray(data.board) ? normalizeBoard(data.board) : startingBoard(layoutVersion),
     bag: loadedBag,
     rewardItems: normalizeRewardItems(data.rewardItems),
     giftPacks: normalizeGiftPacks(data.giftPacks),
@@ -3435,8 +3482,9 @@ function loadState() {
       data.revealedCells,
       loadedUnlockedCells,
       data.boardRevealSchemaVersion,
+      layoutVersion,
     ),
-    boardLayoutVersion: data.boardLayoutVersion === BOARD_LAYOUT_VERSION ? BOARD_LAYOUT_VERSION : 1,
+    boardLayoutVersion: layoutVersion,
     visibleOrders: loadedVisibleOrderIds.length ? loadedVisibleOrderIds : defaultState().visibleOrders,
     orderArrivalSupport: normalizeOrderArrivalSupport(data.orderArrivalSupport, data.completedOrders),
     unlockedCodex: new Set(data.unlockedCodex?.length ? data.unlockedCodex : ["codex_hubing_01"]),
@@ -3606,7 +3654,9 @@ function loadState() {
   const caravanRenownChanged = syncCaravanRenownState();
   if (generatorGiftMigration) backfillGeneratorProgressionGifts();
   if (regularCustomerGiftMigration) migrateRegularCustomerGiftRewards();
-  syncVisibleOrders({ allowArrivals: !saved });
+  // The guard waits while the player builds the means to fill his order.
+  if (openingMillPair()) state.visibleOrders = [REPAIR_GATE_SEQUENCE[0]];
+  else syncVisibleOrders({ allowArrivals: !saved });
   const caravanRenownOrdersChanged = syncCaravanRenownOrders();
   const innLevelAdvanced = !ISOLATED_QA_MODE && advanceInnLevelsIfReady({ announce: false });
   if (!ISOLATED_QA_MODE) saveState();
@@ -4063,10 +4113,26 @@ function flushPendingGeneratorRewards() {
   return changed;
 }
 
+// Shared by save recovery and the guide. Look up the live piece positions,
+// since dragging the other way or moving a part must not break the lesson.
+function openingMillPair() {
+  if (!MILL_LAYOUTS[state.boardLayoutVersion] || state.completedOrders
+      || state.storyFlags.materialGeneratorMade || ownsGeneratorCategory("mill")) return null;
+  const loose = state.board.flatMap((id, index) => id === "material_mill_01" ? [index] : []);
+  if (loose.length === 2) return { from: loose[1], to: loose[0], stage: 1 };
+  for (const stage of [2, 3]) {
+    const id = generatorMaterialItemId("mill", stage);
+    const from = state.board.indexOf(id);
+    const to = state.revealedCells.find(index => lockedCellItemId(index) === id);
+    if (from >= 0 && to !== undefined) return { from, to, stage };
+  }
+  return null;
+}
+
 function ensureStarterGenerator() {
   if (ISOLATED_QA_MODE) return false;
   let changed = syncGeneratorCategoryUnlocks();
-  if (!ownsGeneratorCategory("mill") && state.completedOrders === 0 && state.coinsEarned === 0) {
+  if (!ownsGeneratorCategory("mill") && !openingMillPair() && state.completedOrders === 0 && state.coinsEarned === 0) {
     deliverGeneratorReward("mill");
     changed = true;
   }
@@ -7670,7 +7736,8 @@ function orthogonalNeighborIndices(index) {
     .map(([nextRow, nextCol]) => boardIndex(nextRow, nextCol));
 }
 
-function initialRevealedCells() {
+function initialRevealedCells(layoutVersion = state.boardLayoutVersion) {
+  if (MILL_LAYOUTS[layoutVersion]) return [MILL_FIRST_LOCK];
   const centerRow = ACTIVE_BOARD_START_ROW + Math.floor(ACTIVE_BOARD_ROWS / 2);
   const centerCol = ACTIVE_BOARD_START_COL + Math.floor(ACTIVE_BOARD_COLUMNS / 2);
   return [
@@ -7681,31 +7748,31 @@ function initialRevealedCells() {
   ];
 }
 
-function deriveRevealedCells(unlockedCells = []) {
-  if (!unlockedCells.length) return initialRevealedCells();
+function deriveRevealedCells(unlockedCells = [], layoutVersion = state.boardLayoutVersion) {
+  if (!unlockedCells.length) return initialRevealedCells(layoutVersion);
   const open = new Set(unlockedCells);
   for (let index = 0; index < BOARD_SIZE; index += 1) {
-    if (isInitialActiveCell(index)) open.add(index);
+    if (isInitialActiveCell(index, layoutVersion)) open.add(index);
   }
   const frontier = new Set();
   open.forEach((index) => {
     orthogonalNeighborIndices(index).forEach((neighborIndex) => {
-      if (!open.has(neighborIndex) && !isInitialActiveCell(neighborIndex)) frontier.add(neighborIndex);
+      if (!open.has(neighborIndex)) frontier.add(neighborIndex);
     });
   });
   return [...frontier];
 }
 
-function normalizeRevealedCells(value, unlockedCells = [], schemaVersion = 0) {
+function normalizeRevealedCells(value, unlockedCells = [], schemaVersion = 0, layoutVersion = state.boardLayoutVersion) {
   const unlocked = new Set(unlockedCells);
   const source = Number(schemaVersion) >= BOARD_REVEAL_SCHEMA_VERSION && Array.isArray(value)
     ? value
-    : deriveRevealedCells(unlockedCells);
+    : deriveRevealedCells(unlockedCells, layoutVersion);
   return [...new Set(source.map(Number).filter((index) => (
     Number.isInteger(index)
     && index >= 0
     && index < BOARD_SIZE
-    && !isInitialActiveCell(index)
+    && !isInitialActiveCell(index, layoutVersion)
     && !unlocked.has(index)
   )))];
 }
@@ -7743,7 +7810,8 @@ function revealLockedNeighbors(index) {
   return newlyRevealed;
 }
 
-function isInitialActiveCell(index) {
+function isInitialActiveCell(index, layoutVersion = state.boardLayoutVersion) {
+  if (MILL_LAYOUTS[layoutVersion]) return MILL_START_CELLS.includes(index);
   const row = Math.floor(index / BOARD_COLUMNS);
   const col = index % BOARD_COLUMNS;
   return (
@@ -7756,9 +7824,11 @@ function isInitialActiveCell(index) {
 
 function lockedCellItemId(index) {
   if (!isBoardCellLocked(index)) return null;
+  const layout = MILL_LAYOUTS[state.boardLayoutVersion];
+  if (layout) return layout[index];
   const row = Math.floor(index / BOARD_COLUMNS);
   const col = index % BOARD_COLUMNS;
-  const openingItem = state.boardLayoutVersion === BOARD_LAYOUT_VERSION ? OPENING_LOCKED_CELL_ITEMS[index] : null;
+  const openingItem = state.boardLayoutVersion === 2 ? OPENING_LOCKED_CELL_ITEMS[index] : null;
   const itemId = openingItem ?? LOCKED_CELL_ITEM_ROWS[row]?.[col] ?? "hubing_01_dough";
   return migrateLegacyGeneratorId(itemId);
 }
@@ -8380,7 +8450,11 @@ function getPieceRemovalAction(item) {
     return { mode: "unavailable", value: 0, requiresConfirm: false };
   }
   const cleanup = state.economyConfig?.boardCleanup ?? {};
-  if (isGeneratorPiece(item) && cleanup.protectGenerators) {
+  // Before the fourth-order equipment gift, the only small mill cannot be replaced.
+  const soleStarter = MILL_LAYOUTS[state.boardLayoutVersion] && item.id === "gen_mill_01"
+    && !state.claimedGeneratorProgressRewards.includes(generatorProgressRewardId("mill", 2))
+    && state.board.filter(id => byId.get(id)?.generatorType === "mill").length === 1;
+  if (isGeneratorPiece(item) && (cleanup.protectGenerators || soleStarter)) {
     return { mode: "unavailable", value: 0, requiresConfirm: false };
   }
   if (item.type === "generator_material") {
@@ -9258,9 +9332,9 @@ function renderTutorial() {
   document.querySelectorAll(".tutorial-action").forEach((element) => element.classList.remove("tutorial-action"));
 
   if (state.tutorialStep === 0) {
-    keeper("先点案板中央的小石磨，生成一份麦面剂。");
+    keeper(openingMillPair() ? "合起磨坊材料，装好小石磨。" : "点小石磨，取一份麦面剂。");
   } else if (state.tutorialStep === 1) {
-    keeper("麦面剂做好了。把它拖到左边锁格里的相同食物上，解开棋格并合成炉饼。");
+    keeper("合起两份麦面剂，做成炉饼。");
   } else if (state.tutorialStep === 2) {
     keeper("炉饼做好了，交给沙州驿卒周甲试试。");
   } else if (state.tutorialStep === 3) {
@@ -9608,7 +9682,7 @@ async function endCellPointer(event) {
   } else if (targetItemId === itemId) {
     mergeCells(fromIndex, toIndex, itemId);
   } else {
-    toast("这两样食物不能合成。");
+    toast("这两枚棋子不能合成。");
   }
 
   render();
@@ -9970,12 +10044,10 @@ function unlockLockedCellByMerge(fromIndex, toIndex, itemId) {
   state.pulseIndex = toIndex;
   state.unlockPulseIndex = toIndex;
   const output = byId.get(outputId);
-  keeper(newlyRevealed.length
-    ? `风沙散开，${output?.name ?? lockedItem.name}合成成功，附近又露出了${newlyRevealed.length}格。`
-    : `风沙散开，解开了一格：${output?.name ?? lockedItem.name}。`);
-  toast(newlyRevealed.length
-    ? `解锁成功 · 附近露出${newlyRevealed.length}格`
-    : `解锁格子：${output?.name ?? lockedItem.name}`);
+  if (item.type === "generator_material") recordMaterialMerge(item, output, toIndex);
+  keeper(`做成了${output.name}。`);
+  if (isGeneratorPiece(output)) toast(`${output.name}装好了`);
+  else if (item.type !== "generator_material" && newlyRevealed.length) toast(`风沙散开 · 露出${newlyRevealed.length}格`);
   if (navigator.vibrate) navigator.vibrate(16);
   if (item?.boxMaterial) tryBuildGeneratorFromMaterials(itemId);
   if (item?.mergeTo) unlockCodex(byId.get(item.mergeTo)?.codexId);
@@ -9995,6 +10067,19 @@ function suppressNextCellClickBriefly() {
   }, 280);
 }
 
+function recordMaterialMerge(item, next, toIndex) {
+  const categoryId = item.generatorMaterialCategory;
+  if (!state.generatorMaterialConfig.categories.some(category => state.storyFlags[`materialGuideCategory:${category.id}`])) {
+    state.storyFlags[`materialGuideCategory:${categoryId}`] = true;
+  }
+  state.storyFlags.materialMergeLearned = true;
+  const madeGenerator = isGeneratorPiece(next);
+  if (madeGenerator) state.storyFlags.materialGeneratorMade = true;
+  window.dispatchEvent(new CustomEvent("silkroad:material-merged", {
+    detail: { categoryId, madeGenerator, index: toIndex },
+  }));
+}
+
 function mergeCells(fromIndex, toIndex, itemId) {
   const item = byId.get(itemId);
   if (!item.mergeTo) {
@@ -10012,18 +10097,7 @@ function mergeCells(fromIndex, toIndex, itemId) {
   maybeCreateMergeBubble(item, item.mergeTo, toIndex);
   state.pulseIndex = toIndex;
   const next = byId.get(item.mergeTo);
-  if (item.type === "generator_material") {
-    const categoryId = item.generatorMaterialCategory;
-    if (!state.generatorMaterialConfig.categories.some(category => state.storyFlags[`materialGuideCategory:${category.id}`])) {
-      state.storyFlags[`materialGuideCategory:${categoryId}`] = true;
-    }
-    state.storyFlags.materialMergeLearned = true;
-    const madeGenerator = isGeneratorPiece(next);
-    if (madeGenerator) state.storyFlags.materialGeneratorMade = true;
-    window.dispatchEvent(new CustomEvent("silkroad:material-merged", {
-      detail: { categoryId, madeGenerator, index: toIndex },
-    }));
-  }
+  if (item.type === "generator_material") recordMaterialMerge(item, next, toIndex);
   if (isGeneratorPiece(item)) {
     state.storyFlags.generatorMergeLearned = true;
     window.dispatchEvent(new CustomEvent("silkroad:generator-merged", {
@@ -10031,7 +10105,7 @@ function mergeCells(fromIndex, toIndex, itemId) {
     }));
   }
   keeper(`做成了${next.name}。`);
-  if (newlyRevealed.length) toast(`风沙散开 · 露出${newlyRevealed.length}格`);
+  if (newlyRevealed.length && item.type !== "generator_material") toast(`风沙散开 · 露出${newlyRevealed.length}格`);
   // Each intentional merge produces exactly one next-level piece.
   // Adjacent prepared orders remain available.
   clearPulseSoon();
@@ -12063,6 +12137,10 @@ function storeBoardItemToStorage(boardIndex) {
     return;
   }
   const boardItem = byId.get(itemId);
+  if (boardItem?.generatorMaterialCategory === "mill" && openingMillPair()) {
+    toast("先合成小石磨");
+    return;
+  }
   const giftState = state.giftBoxStates[boardIndex];
   const giftPack = giftState ? GIFT_PACKS[giftState.packId] : null;
   if (isGeneratorPiece(boardItem)) {

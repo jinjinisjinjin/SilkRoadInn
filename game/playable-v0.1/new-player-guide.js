@@ -119,7 +119,9 @@
     });
 
     layer.querySelector(".new-player-guide-skip").addEventListener("click", () => {
-      if (layer.classList.contains(MATERIAL_GUIDE_CLASS)) {
+      if (layer.classList.contains("opening-mill")) {
+        retireCoreGuide({ dismissed: true });
+      } else if (layer.classList.contains(MATERIAL_GUIDE_CLASS)) {
         dismissMaterialGuide();
       } else if (layer.classList.contains(GENERATOR_GUIDE_CLASS)) {
         updateGuideState({ generatorMergeDismissed: true });
@@ -175,7 +177,7 @@
     pointer.hidden = true;
     dragFood.hidden = true;
     materialResult.hidden = true;
-    layer.classList.remove("storage-lesson", "storage-success", POST_REPAIR_GUIDE_CLASS, GENERATOR_GUIDE_CLASS, MATERIAL_GUIDE_CLASS, "has-result", "keeper-material-intro");
+    layer.classList.remove("storage-lesson", "storage-success", POST_REPAIR_GUIDE_CLASS, GENERATOR_GUIDE_CLASS, MATERIAL_GUIDE_CLASS, "has-result", "keeper-material-intro", "opening-mill");
     pointer.classList.remove("drag-path", "points-up", "points-right", "points-left");
   }
 
@@ -203,7 +205,7 @@
       card.style.left = targetOnRight ? "14px" : "auto";
       card.style.right = targetOnRight ? "auto" : "14px";
     }
-    pointer.hidden = layer.classList.contains(MATERIAL_GUIDE_CLASS) && !drag;
+    pointer.hidden = layer.classList.contains(MATERIAL_GUIDE_CLASS) && !layer.classList.contains("opening-mill") && !drag;
     pointer.classList.toggle("drag-path", Boolean(drag && targets[1]));
     pointer.classList.remove("points-up", "points-right", "points-left");
 
@@ -247,6 +249,12 @@
     acknowledgeButton.hidden = !acknowledge;
     layer.hidden = false;
     requestAnimationFrame(() => positionPointer(currentTargets, drag));
+  }
+
+  function showOpeningGuide(options) {
+    layer.classList.add("opening-mill", "keeper-material-intro");
+    layer.querySelector(".new-player-guide-skip").setAttribute("aria-label", "跳过新手引导");
+    showGuide({ ...options, variant: MATERIAL_GUIDE_CLASS });
   }
 
   function blockingDialogOpen() {
@@ -516,7 +524,9 @@
     }
 
     const state = gameState();
-    const tutorialStep = Number.isInteger(state.tutorialStep) ? state.tutorialStep : 0;
+    let tutorialStep = Number.isInteger(state.tutorialStep) ? state.tutorialStep : 0;
+    // A player can merge the first bread again before serving it.
+    if (tutorialStep === 2 && !state.board?.includes("hubing_02_lubing")) tutorialStep = 1;
     const page = app.dataset.page || "inn";
     const context = materialContext();
     if (document.querySelector("#bagModal")?.open) {
@@ -541,6 +551,17 @@
       return;
     }
     if (generatorDragging) { hideGuide(); return; }
+    const opening = window.openingMillPair?.();
+    if (opening && page === "board") {
+      // Do not let the later optional material hint take over after a skip.
+      hideGuide();
+      if (savedGuide.dismissed || savedGuide.coreHintsRetired || savedGuide.completed) return;
+      const targets = [opening.from, opening.to].map(index => document.querySelector(`.cell[data-index="${index}"]`));
+      if (!targets.every(isVisible)) return;
+      const text = ["", "把两份磨坊材料拖到一起。", "和沙里的材料合起来。", "再合一次，装好小石磨。"][opening.stage];
+      showOpeningGuide({ text, targets, drag: true });
+      return;
+    }
     if (page === "board" && showFirstMaterialGuide(context, savedGuide, state)) return;
     if (materialFeedbackUntil > performance.now()) { hideGuide(); return; }
     if (page === "board" && showFirstGeneratorMergeGuide(state, savedGuide)) return;
@@ -579,7 +600,7 @@
     }
 
     if (tutorialStep === 0 && page === "board") {
-      showGuide({
+      showOpeningGuide({
         text: "点小石磨，取一份麦面剂。",
         targets: [boardCellFor("gen_mill_01", state)],
       });
@@ -590,20 +611,20 @@
       const dough = doughCells(state);
       const lockedTarget = lockedMergeTarget(state, savedGuide);
       if (!dough.length) {
-        showGuide({
+        showOpeningGuide({
           text: "再点小石磨，取一份麦面剂。",
           targets: [boardCellFor("gen_mill_01", state)],
         });
       } else if (lockedTarget) {
-        showGuide({
+        showOpeningGuide({
           text: "拖到发亮的同级食物上。",
           targets: [dough[0], lockedTarget],
           drag: true,
         });
       } else if (dough.length >= 2) {
-        showGuide({ text: "把两份麦面剂拖到一起，合成炉饼。", targets: [dough[0], dough[1]], drag: true });
+        showOpeningGuide({ text: "把两份麦面剂拖到一起。", targets: [dough[0], dough[1]], drag: true });
       } else {
-        showGuide({ text: "再点小石磨，备一份麦面剂来合成炉饼。", targets: [boardCellFor("gen_mill_01", state)] });
+        showOpeningGuide({ text: "再点小石磨，取一份麦面剂。", targets: [boardCellFor("gen_mill_01", state)] });
       }
       return;
     }
@@ -611,7 +632,7 @@
     if (tutorialStep === 2 && page === "board") {
       const order = [...document.querySelectorAll(".order-card.ready")]
         .find((card) => card.getAttribute("aria-label")?.includes("沙州驿卒"));
-      showGuide({
+      showOpeningGuide({
         text: "点「交付」，送出炉饼。",
         targets: [order?.querySelector(".deliver-btn") || order],
       });
