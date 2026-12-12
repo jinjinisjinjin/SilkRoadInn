@@ -16,7 +16,7 @@ const c={state:{board:[milk.id,null,null],bag:[],generatorStates:{},selectedInde
  firstEmptyIndex:()=>c.state.board.indexOf(null),isBoardCellLocked:()=>false,
  playSfx(){},keeper(){},toast(){},render(){rendered++;},renderStorage(){},saveState(){saved++;},clearPulseSoon(){},
  els:{generatorWarehousePanel:{classList:{add(){},remove(){}}}},clearTimeout(){},setTimeout(){return 1;},generatorWarehouseAnimationTimer:null,activeStorageTab:null,
- recordFoodMerge(){merged++;},maybeCreateMergeBubble(){},unlockCodex(){},queueMicrotask(){},
+ recordFoodMerge(){merged++;},maybeCreateMergeBubble(){},unlockCodex(){},queueMicrotask(){},revealLockedNeighbors:()=>[],
  activeDailyPouchOutputIndices:new Set(),activeDailyPouchStates:new Set(),queueBoardClickSound(){},
  renderBoardSelection(){},lastBonusCoinTapIndex:-1,lastBonusCoinTapAt:0,collectBonusCoin(index){collected++;c.state.board[index]=null;},
  renderOrders(){},renderBoard(){},renderSelected(){},renderGeneratorCountdowns(){},neighborEmptyIndices:()=>[],animateGeneratorOutput(){},
@@ -59,6 +59,7 @@ console.log('Board recovery: precise merges, input timestamps, no cooldown repai
     ACTIVE_BOARD_START_ROW: 3, ACTIVE_BOARD_START_COL: 2,
     ACTIVE_BOARD_ROWS: 3, ACTIVE_BOARD_COLUMNS: 3,
     BOARD_REVEAL_SCHEMA_VERSION: 1,
+    ISOLATED_QA_MODE: false,
     state: { board: Array(63).fill(null), unlockedCells: [], revealedCells: [], tutorialStep: 6,
       generatorConfig: data('generators'), generatorMaterialConfig: data('generator-materials') },
     byId: new Map(items.map(item => [item.id, item])),
@@ -69,25 +70,49 @@ console.log('Board recovery: precise merges, input timestamps, no cooldown repai
   };
   const start = source.indexOf('const LOCKED_CELL_ITEM_ROWS =');
   runInNewContext(source.slice(start, source.indexOf('\n];', start) + 3), ctx);
+  const openingStart = source.indexOf('const OPENING_LOCKED_CELL_ITEMS =');
+  runInNewContext(source.slice(openingStart, source.indexOf('\n});', openingStart) + 4), ctx);
+  const millStart = source.indexOf('const MILL_START_CELLS =');
+  runInNewContext(source.slice(millStart, source.indexOf('const state =', millStart)), ctx);
+  for (const name of ['BOARD_LAYOUT_VERSION', 'SELL_CHAIN_LEVELS', 'BONUS_COIN_PREFIX', 'BONUS_COIN_MAX_LEVEL', 'BONUS_COIN_VALUES',
+    'BONUS_STAMINA_PREFIX', 'BONUS_STAMINA_MAX_LEVEL', 'BONUS_STAMINA_VALUES', 'BONUS_STAMINA_ICON_KEYS']) {
+    const start = source.indexOf('const ' + name + ' =');
+    runInNewContext(source.slice(start, source.indexOf(';', start)+1), ctx);
+  }
   load(ctx, ['boardIndex', 'isInitialActiveCell', 'isBoardCellLocked', 'isBoardCellRevealed',
     'lockedCellItemId', 'migrateLegacyGeneratorId', 'orthogonalNeighborIndices',
-    'revealLockedNeighbors', 'boardGeneratorStateKey', 'unlockLockedCellByMerge',
+    'revealLockedNeighbors', 'boardGeneratorStateKey', 'isGeneratorPiece', 'mergeCells', 'unlockLockedCellByMerge',
     'initialRevealedCells', 'normalizeRevealedCells', 'buildConfiguredGeneratorItems',
-    'generatorMaterialItemId', 'buildConfiguredGeneratorMaterialItems']);
+    'generatorMaterialItemId', 'buildConfiguredGeneratorMaterialItems', 'startingBoard', 'starterGeneratorIndex',
+    'bonusCoinId', 'bonusStaminaId', 'registerBonusCoinItems', 'registerBonusStaminaItems',
+    'isGeneratorMaterialPiece', 'generatorProgressRewardId', 'getPieceRemovalAction',
+    'recordMaterialMerge', 'openingMillPair', 'ensureStarterGenerator', 'ownsGeneratorCategory', 'generatorCategoryForItem']);
+  ctx.registerBonusCoinItems();
+  ctx.registerBonusStaminaItems();
+  for (const item of ctx.buildConfiguredGeneratorItems(ctx.state.generatorConfig)) ctx.byId.set(item.id, item);
   for (const item of ctx.buildConfiguredGeneratorMaterialItems(ctx.state.generatorMaterialConfig)) {
     ctx.byId.set(item.id, item);
   }
-  const buried = Array.from({length: 63}, (_, index) => ctx.lockedCellItemId(index))
+  const buriedCells = () => Array.from({length: 63}, (_, index) => ctx.lockedCellItemId(index))
     .map((id, index) => ({index, item: id && ctx.byId.get(id)}))
     .filter(({index}) => !ctx.isInitialActiveCell(index));
+  const originalInventory = buriedCells().map(({item}) => item?.id).sort();
+  assert.equal(ctx.lockedCellItemId(36), 'dairy_01_milk', 'Existing saves keep their revealed food');
+  ctx.state.boardLayoutVersion = 2;
+  const buried = buriedCells();
   assert.equal(buried.length, 54);
   for (const {index, item} of buried) {
     assert.ok(item?.mergeTo, `Buried cell ${index} must contain a valid mergeable item`);
   }
+  assert.deepEqual(buried.map(({item}) => item.id).sort(), originalInventory,
+    'Rearranging the opening must not change the buried inventory');
   assert.equal(ctx.lockedCellItemId(29), 'hubing_01_dough', 'Keep the first guided merge available');
+  const firstReveal = ctx.orthogonalNeighborIndices(29).filter(i => !ctx.isInitialActiveCell(i));
+  assert.ok(firstReveal.every(i => ctx.byId.get(ctx.lockedCellItemId(i))?.line === 'hubing'),
+    'A first-time player can make a match for every item revealed by the tutorial merge');
   function reachableFoods(lines) {
-    const opened = new Set(Array.from({length: 63}, (_, i) => i).filter(ctx.isInitialActiveCell));
-    const frontier = new Set(ctx.initialRevealedCells());
+    const opened = new Set(Array.from({length: 63}, (_, i) => i).filter(i => !ctx.isBoardCellLocked(i)));
+    const frontier = new Set(ctx.state.revealedCells.length ? ctx.state.revealedCells : ctx.initialRevealedCells());
     let advanced;
     do {
       advanced = false;
@@ -130,6 +155,19 @@ console.log('Board recovery: precise merges, input timestamps, no cooldown repai
   const opening = Array.from(ctx.initialRevealedCells());
   assert.deepEqual(opening, [17, 29, 33, 45]);
   ctx.state.revealedCells = opening;
+  ctx.state.board[31] = ctx.state.board[23] = 'hubing_01_dough';
+  ctx.mergeCells(31, 23, 'hubing_01_dough');
+  assert.deepEqual(Array.from(ctx.state.revealedCells), [17, 29, 33, 45, 16, 22],
+    'A normal merge reveals only the covered neighbors of its destination');
+  assert.equal(ctx.state.board[23], 'hubing_02_lubing');
+  assert.equal(ctx.state.board[31], null);
+  assert.equal(ctx.isBoardCellLocked(22), true, 'Revealing the contents does not unlock the cell');
+  const saved = JSON.parse(JSON.stringify(ctx.state));
+  assert.deepEqual(Array.from(ctx.normalizeRevealedCells(saved.revealedCells, saved.unlockedCells, 1)),
+    [17, 29, 33, 45, 16, 22], 'Reveals on the edge of the open area survive reload');
+  ctx.state.board.fill(null);
+  foodMerges = 0;
+  ctx.state.revealedCells = opening;
   ctx.state.board[61] = target;
   assert.equal(ctx.unlockLockedCellByMerge(61, 62, target), false, 'Cannot skip unrevealed cells');
   assert.equal(ctx.state.board[61], target);
@@ -151,4 +189,119 @@ console.log('Board recovery: precise merges, input timestamps, no cooldown repai
   assert.equal(ctx.state.revealedCells.length, 0);
   assert.equal(ctx.unlockLockedCellByMerge(0, 62, target), false, 'Cannot claim the locked merge twice');
   console.log('Far-corner recovery: all dairy levels can make its food; hidden/wrong-item guards, exact consumption and old/open-save compatibility passed.');
+
+  const mill = 'gen_mill_01', dough = 'hubing_01_dough', bread = 'hubing_02_lubing';
+  const parts = [1, 2, 3].map(level => ctx.generatorMaterialItemId('mill', level));
+  assert.equal(ctx.startingBoard(1)[38], mill);
+  assert.equal(ctx.startingBoard(2)[38], mill);
+  assert.deepEqual(Array.from(ctx.normalizeRevealedCells([31, 17, 29, 33, 45], [], 1, 2)), [17, 29, 33, 45]);
+  const mergedStages = [];
+  Object.assign(ctx, {
+    syncGeneratorCategoryUnlocks: () => false,
+    deliverGeneratorReward: () => assert.fail('Never auto-award a mill during assembly'),
+    CustomEvent: class { constructor(type, {detail}) { this.type = type; this.detail = detail; } },
+    window: { dispatchEvent: event => mergedStages.push(event.detail.madeGenerator) },
+  });
+  // Some food lines have no historical codex IDs. Use the generators' food
+  // lines, as the merge counter does, to include all six chains.
+  const foodLines = ['hubing', 'dairy', 'spice', 'fruit', 'drink', 'meat'];
+  function checkCaravanRoutes(hidden) {
+    const food = hidden.filter(({item}) => foodLines.includes(item.line));
+    const parts = hidden.filter(({item}) => item.generatorMaterialCategory);
+    assert.equal(food.filter(({item}) => item.line === 'hubing').length, 14);
+    assert.equal(new Set(hidden.map(({item}) => item.id)).size, 46);
+    assert.equal(new Set(parts.map(({item}) => item.generatorMaterialCategory)).size, 5);
+    assert.equal(Math.max(...food.map(({item}) => item.level)), 7);
+    assert.ok([0, 6, 56, 62].every(index => food.some(cell => cell.index === index && cell.item.level >= 6)),
+      'The four corners must be repeatably craftable food, never a finite part');
+    for (const index of [1, 5, 55]) {
+      const {item} = parts.find(cell => cell.index === index);
+      assert.equal(item.level, 3);
+      assert.ok(ctx.orthogonalNeighborIndices(index).every(next => ctx.byId.get(ctx.lockedCellItemId(next))?.line === item.foodLineId),
+        'The second half of a repair must still be required before finding ' + item.id);
+    }
+    // Follow repair order. At every stage all food from current and earlier
+    // lines must be reachable without any reward, tool or later producer.
+    const lines = new Set();
+    for (const line of foodLines) {
+      lines.add(line);
+      const route = reachableFoods(lines);
+      for (const {index,item} of food.filter(cell => lines.has(cell.item.line))) {
+        assert.ok(route.opened.has(index), 'Missing path to ' + item.id + ' at ' + index);
+      }
+      if (line === 'hubing') {
+        assert.equal(route.opened.size, 18, 'Four assembly cells and all fourteen bread cells');
+        assert.ok([14,21,28,36].every(i => route.frontier.has(i)), 'Bells, a coin, a mill part and milk are visible early');
+      }
+    }
+  }
+  for (const [version, destination] of [[3,38], [3,39], [4,38], [4,39]]) {
+    mergedStages.length = 0;
+    Object.assign(ctx.state, {
+      boardLayoutVersion: version, board: ctx.startingBoard(version), bag: [], storyFlags: {},
+      completedOrders: 0, coinsEarned: 0, tutorialStep: 0, claimedGeneratorProgressRewards: [],
+      unlockedCells: [], revealedCells: ctx.initialRevealedCells(version),
+    });
+    const s = ctx.state;
+    assert.deepEqual(Array.from(s.board.filter(Boolean)), [parts[0], parts[0]]);
+    assert.deepEqual(Array.from(s.revealedCells), [31]);
+    const hidden = buriedCells();
+    assert.equal(hidden.length, 61);
+    assert.deepEqual(hidden.filter(({item}) => item?.id.startsWith('bonus_')).map(({item}) => item.id).sort(),
+      ['bonus_coin_01', 'bonus_ruby_01', 'bonus_stamina_02'], 'Each buried reward appears once');
+    for (const {index, item} of hidden) {
+      assert.ok(item?.mergeTo && ctx.byId.has(item.mergeTo), 'Valid buried match at ' + index);
+    }
+    const checkStep = (stage, target) => {
+      s.revealedCells = ctx.normalizeRevealedCells(JSON.parse(JSON.stringify(s.revealedCells)), s.unlockedCells, 1, version);
+      assert.equal(ctx.ensureStarterGenerator(), false);
+      const pair = ctx.openingMillPair();
+      assert.equal(pair.stage, stage);
+      assert.equal(pair.to, target);
+      assert.equal(s.board[pair.from], parts[stage-1]);
+      assert.equal(s.board.includes(mill), false);
+      return pair.from;
+    };
+    checkStep(1, 38);
+    assert.equal(ctx.unlockLockedCellByMerge(38, 31, parts[0]), false, 'No skipping a stage');
+    ctx.mergeCells(destination === 38 ? 39 : 38, destination, parts[0]);
+    assert.equal(checkStep(2, 31), destination);
+    assert.equal(ctx.isBoardCellRevealed(30), false);
+    assert.ok(ctx.unlockLockedCellByMerge(destination, 31, parts[1]));
+    assert.equal(checkStep(3, 30), 31);
+    assert.ok(ctx.unlockLockedCellByMerge(31, 30, parts[2]));
+    assert.equal(ctx.openingMillPair(), null);
+    assert.equal(ctx.ensureStarterGenerator(), false);
+    assert.deepEqual(mergedStages, [false, false, true]);
+    assert.equal(s.storyFlags.materialGeneratorMade, true);
+    assert.equal(s.board[30], mill);
+    assert.deepEqual(Array.from(s.board.filter(Boolean)), [mill]);
+    assert.equal(ctx.getPieceRemovalAction(ctx.byId.get(mill)).mode, 'unavailable', 'Keep the sole starter mill');
+    s.board[39] = mill;
+    assert.notEqual(ctx.getPieceRemovalAction(ctx.byId.get(mill)).mode, 'unavailable', 'Allow normal cleanup of duplicates');
+    s.board[39] = null;
+    assert.equal(s.board.filter((id,i) => !id && !ctx.isBoardCellLocked(i)).length, 3);
+    assert.ok(ctx.isBoardCellRevealed(29));
+    s.board[38] = dough;
+    assert.ok(ctx.unlockLockedCellByMerge(38, 29, dough));
+    assert.equal(s.board[29], bread);
+    assert.equal(s.tutorialStep, 2);
+    assert.equal(ctx.lockedCellItemId(22), dough);
+    const early = reachableFoods(new Set(['hubing']));
+    if (version === 3) {
+      assert.equal(early.opened.size, 24);
+      assert.equal(ctx.lockedCellItemId(36), bread, 'Existing V3 players keep their revealed bread');
+    } else {
+      assert.equal(ctx.lockedCellItemId(36), 'dairy_01_milk');
+      assert.equal(ctx.lockedCellItemId(28), 'material_mill_01');
+      checkCaravanRoutes(hidden);
+    }
+    assert.ok([...early.frontier].some(i => ctx.lockedCellItemId(i) === 'dairy_01_milk'));
+    const all = reachableFoods(new Set(foodLines));
+    for (const {index,item} of hidden) {
+      if (foodLines.includes(item.line)) assert.ok(all.opened.has(index), 'No food behind finite parts or currency at ' + index);
+      assert.ok(all.opened.has(index) || all.frontier.has(index), 'Every lock can be revealed at ' + index);
+    }
+    console.log(`V${version} opening to ${destination}: three merges, one mill, first bread, ${early.opened.size} mill-accessible cells, ${all.opened.size} accessible without optional items.`);
+  }
 }
