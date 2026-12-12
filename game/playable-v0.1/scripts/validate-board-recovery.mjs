@@ -59,6 +59,7 @@ console.log('Board recovery: precise merges, input timestamps, no cooldown repai
     ACTIVE_BOARD_START_ROW: 3, ACTIVE_BOARD_START_COL: 2,
     ACTIVE_BOARD_ROWS: 3, ACTIVE_BOARD_COLUMNS: 3,
     BOARD_REVEAL_SCHEMA_VERSION: 1,
+    BOARD_LAYOUT_VERSION: 2,
     state: { board: Array(63).fill(null), unlockedCells: [], revealedCells: [], tutorialStep: 6,
       generatorConfig: data('generators'), generatorMaterialConfig: data('generator-materials') },
     byId: new Map(items.map(item => [item.id, item])),
@@ -69,6 +70,8 @@ console.log('Board recovery: precise merges, input timestamps, no cooldown repai
   };
   const start = source.indexOf('const LOCKED_CELL_ITEM_ROWS =');
   runInNewContext(source.slice(start, source.indexOf('\n];', start) + 3), ctx);
+  const openingStart = source.indexOf('const OPENING_LOCKED_CELL_ITEMS =');
+  runInNewContext(source.slice(openingStart, source.indexOf('\n});', openingStart) + 4), ctx);
   load(ctx, ['boardIndex', 'isInitialActiveCell', 'isBoardCellLocked', 'isBoardCellRevealed',
     'lockedCellItemId', 'migrateLegacyGeneratorId', 'orthogonalNeighborIndices',
     'revealLockedNeighbors', 'boardGeneratorStateKey', 'isGeneratorPiece', 'mergeCells', 'unlockLockedCellByMerge',
@@ -77,14 +80,23 @@ console.log('Board recovery: precise merges, input timestamps, no cooldown repai
   for (const item of ctx.buildConfiguredGeneratorMaterialItems(ctx.state.generatorMaterialConfig)) {
     ctx.byId.set(item.id, item);
   }
-  const buried = Array.from({length: 63}, (_, index) => ctx.lockedCellItemId(index))
+  const buriedCells = () => Array.from({length: 63}, (_, index) => ctx.lockedCellItemId(index))
     .map((id, index) => ({index, item: id && ctx.byId.get(id)}))
     .filter(({index}) => !ctx.isInitialActiveCell(index));
+  const originalInventory = buriedCells().map(({item}) => item?.id).sort();
+  assert.equal(ctx.lockedCellItemId(36), 'dairy_01_milk', 'Existing saves keep their revealed food');
+  ctx.state.boardLayoutVersion = ctx.BOARD_LAYOUT_VERSION;
+  const buried = buriedCells();
   assert.equal(buried.length, 54);
   for (const {index, item} of buried) {
     assert.ok(item?.mergeTo, `Buried cell ${index} must contain a valid mergeable item`);
   }
+  assert.deepEqual(buried.map(({item}) => item.id).sort(), originalInventory,
+    'Rearranging the opening must not change the buried inventory');
   assert.equal(ctx.lockedCellItemId(29), 'hubing_01_dough', 'Keep the first guided merge available');
+  const firstReveal = ctx.orthogonalNeighborIndices(29).filter(i => !ctx.isInitialActiveCell(i));
+  assert.ok(firstReveal.every(i => ctx.byId.get(ctx.lockedCellItemId(i))?.line === 'hubing'),
+    'A first-time player can make a match for every item revealed by the tutorial merge');
   function reachableFoods(lines) {
     const opened = new Set(Array.from({length: 63}, (_, i) => i).filter(ctx.isInitialActiveCell));
     const frontier = new Set(ctx.initialRevealedCells());

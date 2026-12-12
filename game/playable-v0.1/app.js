@@ -210,6 +210,7 @@ const BOARD_COLUMNS = 7;
 const BOARD_ROWS = 9;
 const BOARD_SIZE = BOARD_COLUMNS * BOARD_ROWS;
 const BOARD_REVEAL_SCHEMA_VERSION = 1;
+const BOARD_LAYOUT_VERSION = 2;
 const STORAGE_FREE_SLOTS = 8;
 const ACTIVE_BOARD_COLUMNS = 3;
 const ACTIVE_BOARD_ROWS = 3;
@@ -693,9 +694,7 @@ const GIFT_PACKS = {
     rewards: Array.from({ length: 4 }, () => ({ type: "item", itemId: "material_meat_01", quantity: 1 })),
   },
 };
-// Keep a mill-food route out of the opening area, with progressively varied
-// neighboring rewards. Materials retain their authored positions; unlocked
-// cells always use their saved inventory rather than this buried layout.
+// The original buried layout stays available for saves that already use it.
 const LOCKED_CELL_ITEM_ROWS = [
   ["hubing_04_youhubing", "meat_03_roupu", "fruit_03_yezao", "dairy_03_laojiang", "spice_03_hujiao_li", "drink_03_sanlejiang", "hubing_04_youhubing"],
   ["hubing_04_youhubing", "dairy_02_rumi", "material_mill_02", "hubing_03_humabing", "material_dairy_02", "fruit_02_gan_putao", "hubing_04_youhubing"],
@@ -709,6 +708,20 @@ const LOCKED_CELL_ITEM_ROWS = [
   // Use a repeatably craftable food so upgrading the dairy cannot strand it.
   ["spice_02_ziran_mo", "meat_02_roumi_xian", "material_dairy_02", "dairy_03_laojiang", "fruit_02_gan_putao", "drink_02_putaojiang", "dairy_02_rumi"],
 ];
+
+// New boards keep the same buried inventory. Move early milk and mill parts
+// farther out so the first reveals can be matched with the starting mill.
+const OPENING_LOCKED_CELL_ITEMS = Object.freeze({
+  14: "dairy_01_milk",
+  15: "hubing_03_humabing",
+  16: "hubing_03_humabing",
+  18: "hubing_03_humabing",
+  20: "material_mill_01",
+  36: "hubing_02_lubing",
+  40: "hubing_03_humabing",
+  41: "dairy_01_milk",
+  43: "material_mill_01",
+});
 
 const state = {
   items: [],
@@ -3232,6 +3245,7 @@ function defaultState() {
     unlockedCells: [],
     revealedCells: initialRevealedCells(),
     boardRevealSchemaVersion: BOARD_REVEAL_SCHEMA_VERSION,
+    boardLayoutVersion: BOARD_LAYOUT_VERSION,
     visibleOrders: [REPAIR_GATE_SEQUENCE[0]],
     orderArrivalSupport: normalizeOrderArrivalSupport(null, 0),
     unlockedCodex: ["codex_hubing_01"],
@@ -3422,6 +3436,7 @@ function loadState() {
       loadedUnlockedCells,
       data.boardRevealSchemaVersion,
     ),
+    boardLayoutVersion: data.boardLayoutVersion === BOARD_LAYOUT_VERSION ? BOARD_LAYOUT_VERSION : 1,
     visibleOrders: loadedVisibleOrderIds.length ? loadedVisibleOrderIds : defaultState().visibleOrders,
     orderArrivalSupport: normalizeOrderArrivalSupport(data.orderArrivalSupport, data.completedOrders),
     unlockedCodex: new Set(data.unlockedCodex?.length ? data.unlockedCodex : ["codex_hubing_01"]),
@@ -3623,6 +3638,7 @@ function saveState() {
       unlockedCells: state.unlockedCells,
       revealedCells: state.revealedCells,
       boardRevealSchemaVersion: BOARD_REVEAL_SCHEMA_VERSION,
+      boardLayoutVersion: state.boardLayoutVersion,
       visibleOrders: state.visibleOrders,
       orderArrivalSupport: state.orderArrivalSupport,
       unlockedCodex: [...state.unlockedCodex],
@@ -7742,7 +7758,8 @@ function lockedCellItemId(index) {
   if (!isBoardCellLocked(index)) return null;
   const row = Math.floor(index / BOARD_COLUMNS);
   const col = index % BOARD_COLUMNS;
-  const itemId = LOCKED_CELL_ITEM_ROWS[row]?.[col] ?? "hubing_01_dough";
+  const openingItem = state.boardLayoutVersion === BOARD_LAYOUT_VERSION ? OPENING_LOCKED_CELL_ITEMS[index] : null;
+  const itemId = openingItem ?? LOCKED_CELL_ITEM_ROWS[row]?.[col] ?? "hubing_01_dough";
   return migrateLegacyGeneratorId(itemId);
 }
 
