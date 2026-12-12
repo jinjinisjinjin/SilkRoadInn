@@ -16,7 +16,7 @@ const c={state:{board:[milk.id,null,null],bag:[],generatorStates:{},selectedInde
  firstEmptyIndex:()=>c.state.board.indexOf(null),isBoardCellLocked:()=>false,
  playSfx(){},keeper(){},toast(){},render(){rendered++;},renderStorage(){},saveState(){saved++;},clearPulseSoon(){},
  els:{generatorWarehousePanel:{classList:{add(){},remove(){}}}},clearTimeout(){},setTimeout(){return 1;},generatorWarehouseAnimationTimer:null,activeStorageTab:null,
- recordFoodMerge(){merged++;},maybeCreateMergeBubble(){},unlockCodex(){},queueMicrotask(){},
+ recordFoodMerge(){merged++;},maybeCreateMergeBubble(){},unlockCodex(){},queueMicrotask(){},revealLockedNeighbors:()=>[],
  activeDailyPouchOutputIndices:new Set(),activeDailyPouchStates:new Set(),queueBoardClickSound(){},
  renderBoardSelection(){},lastBonusCoinTapIndex:-1,lastBonusCoinTapAt:0,collectBonusCoin(index){collected++;c.state.board[index]=null;},
  renderOrders(){},renderBoard(){},renderSelected(){},renderGeneratorCountdowns(){},neighborEmptyIndices:()=>[],animateGeneratorOutput(){},
@@ -71,7 +71,7 @@ console.log('Board recovery: precise merges, input timestamps, no cooldown repai
   runInNewContext(source.slice(start, source.indexOf('\n];', start) + 3), ctx);
   load(ctx, ['boardIndex', 'isInitialActiveCell', 'isBoardCellLocked', 'isBoardCellRevealed',
     'lockedCellItemId', 'migrateLegacyGeneratorId', 'orthogonalNeighborIndices',
-    'revealLockedNeighbors', 'boardGeneratorStateKey', 'unlockLockedCellByMerge',
+    'revealLockedNeighbors', 'boardGeneratorStateKey', 'isGeneratorPiece', 'mergeCells', 'unlockLockedCellByMerge',
     'initialRevealedCells', 'normalizeRevealedCells', 'buildConfiguredGeneratorItems',
     'generatorMaterialItemId', 'buildConfiguredGeneratorMaterialItems']);
   for (const item of ctx.buildConfiguredGeneratorMaterialItems(ctx.state.generatorMaterialConfig)) {
@@ -129,6 +129,19 @@ console.log('Board recovery: precise merges, input timestamps, no cooldown repai
   }
   const opening = Array.from(ctx.initialRevealedCells());
   assert.deepEqual(opening, [17, 29, 33, 45]);
+  ctx.state.revealedCells = opening;
+  ctx.state.board[31] = ctx.state.board[23] = 'hubing_01_dough';
+  ctx.mergeCells(31, 23, 'hubing_01_dough');
+  assert.deepEqual(Array.from(ctx.state.revealedCells), [17, 29, 33, 45, 16, 22],
+    'A normal merge reveals only the covered neighbors of its destination');
+  assert.equal(ctx.state.board[23], 'hubing_02_lubing');
+  assert.equal(ctx.state.board[31], null);
+  assert.equal(ctx.isBoardCellLocked(22), true, 'Revealing the contents does not unlock the cell');
+  const saved = JSON.parse(JSON.stringify(ctx.state));
+  assert.deepEqual(Array.from(ctx.normalizeRevealedCells(saved.revealedCells, saved.unlockedCells, 1)),
+    [17, 29, 33, 45, 16, 22], 'Reveals on the edge of the open area survive reload');
+  ctx.state.board.fill(null);
+  foodMerges = 0;
   ctx.state.revealedCells = opening;
   ctx.state.board[61] = target;
   assert.equal(ctx.unlockLockedCellByMerge(61, 62, target), false, 'Cannot skip unrevealed cells');

@@ -9687,7 +9687,7 @@ async function handleCellClick(index, prevSelected = state.selectedIndex, inputT
   if (isBoardCellLocked(index)) {
     queueBoardClickSound();
     if (!isBoardCellRevealed(index)) {
-      toast("这格仍被风沙完全盖住，先解开相邻的半露棋格。");
+      toast("在旁边合成，就能揭开风沙。");
       return;
     }
     if (prevSelected !== null && !isBoardCellLocked(prevSelected)) {
@@ -9928,7 +9928,7 @@ function generatorUpgradeDetail(item) {
 
 function unlockLockedCellByMerge(fromIndex, toIndex, itemId) {
   if (!isBoardCellRevealed(toIndex)) {
-    toast("这格仍被风沙完全盖住，先从半露出的棋格向外推进。");
+    toast("在旁边合成，就能揭开风沙。");
     return false;
   }
   const lockedItemId = lockedCellItemId(toIndex);
@@ -9988,6 +9988,7 @@ function mergeCells(fromIndex, toIndex, itemId) {
   clearGeneratorState(boardGeneratorStateKey(toIndex));
   state.board[fromIndex] = null;
   state.board[toIndex] = item.mergeTo;
+  const newlyRevealed = revealLockedNeighbors(toIndex);
   recordFoodMerge(item, byId.get(item.mergeTo));
   state.selectedIndex = toIndex;
   playSfx("merge");
@@ -10013,6 +10014,7 @@ function mergeCells(fromIndex, toIndex, itemId) {
     }));
   }
   keeper(`做成了${next.name}。`);
+  if (newlyRevealed.length) toast(`风沙散开 · 露出${newlyRevealed.length}格`);
   // Each intentional merge produces exactly one next-level piece.
   // Adjacent prepared orders remain available.
   clearPulseSoon();
