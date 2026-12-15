@@ -39,8 +39,8 @@ Object.assign(c,{ownsGeneratorCategory:()=>true,byId:items,isBoardCellLocked:()=
   isOrderEligible:(o,opts)=>!state.completedOrderIds.includes(o.id)&&!state.visibleOrders.includes(o.id)&&c.dairyIntroductionAllows(o,opts.introducingMilk)});
 state.ordersConfig={orders};state.generatorLineOrderCounts.dairy=0;state.visibleOrders=['existing_guest'];state.completedOrderIds=[];
 state.board=Array(6).fill('dairy_01_milk');state.bag=[];
-const stock=app.indexOf('function canSupplyDairy(');
-runInContext(app.slice(stock,app.indexOf('\n}',stock)+2),c);
+const stock=app.indexOf('function missingFoodUnits(');
+runInContext(app.slice(stock,app.indexOf('function createOrderArrivalSupportEvent(',stock)),c);
 runInContext(help.slice(start,end),c);assert.equal(c.syncMilkIntroductionOrder(),true);assert.equal(state.visibleOrders[0],guides[0].id);assert.ok(state.visibleOrders.includes('existing_guest'));assert.equal(c.syncMilkIntroductionOrder(),false);
 state.visibleOrders.shift();state.board.pop();state.completedOrderIds.push(guides[0].id);c.syncMilkIntroductionOrder();assert.equal(state.visibleOrders[0],guides[1].id,'Next lesson appears without discarding waiting orders');
 console.log('Pacing: real part totals, first milk supply, four lessons/six milk, existing guest preservation, one-time main bonuses and activity effort envelope passed.');

@@ -47,7 +47,7 @@ function syncMilkIntroductionOrder() {
       && isOrderEligible(order) && canSupplyDairy(order));
     candidates.sort((left, right) => cost(left) - cost(right));
     if (!candidates.length) return false;
-    state.visibleOrders.unshift(candidates[0].id);
+    state.visibleOrders.unshift(progressedOrderCandidates(candidates)[0].id);
     return true;
   }
   // Keep any waiting guest, including old saves with a temporarily blocked
