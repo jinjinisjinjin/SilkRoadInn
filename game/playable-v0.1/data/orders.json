@@ -435,6 +435,7 @@
     },
     {
       "id": "order_003_sogdian_humabing",
+      "discoveryAfterLineOrders": 4,
       "npcId": "npc_sogdian_merchant",
       "npcName": "粟特胡商",
       "demand": [
@@ -570,6 +571,7 @@
     },
     {
       "id": "order_014_musician_youhubing",
+      "discoveryAfterLineOrders": 12,
       "npcId": "npc_silkroad_musician",
       "npcName": "胡姬乐伎",
       "demand": [
@@ -634,9 +636,17 @@
         "coins": 30,
         "codexExp": 4
       },
-      "weight": 10,
+      "weight": 0,
       "unlock": "available_when_producible",
       "dialogue": "胡麻饼与乳糜各备一份。麦香和奶香能在一席相合，才算把流沙驿的第一卷食鉴写全。",
+      "milkFreeRecipe": {
+        "demand": [
+          { "itemId": "hubing_03_humabing", "quantity": 1 },
+          { "itemId": "hubing_02_lubing", "quantity": 1 }
+        ],
+        "requiredGeneratorCategories": ["mill"],
+        "dialogue": "炉饼趁热吃，胡麻饼留着赶路。两样都记进食单吧。"
+      },
       "chapter": 1,
       "orderType": "repairMain",
       "contentSource": "handcrafted",
@@ -5768,7 +5778,7 @@
       "requiredGeneratorCategories": [
         "dairy"
       ],
-      "dialogue": "再留一盏鲜乳给赶路的人。奶房这批鲜乳足够完成四份入门食单。",
+      "dialogue": "再留一盏鲜乳给赶路的人。",
       "priceBand": "quick"
     },
     {
@@ -5795,7 +5805,7 @@
       "requiredGeneratorCategories": [
         "dairy"
       ],
-      "dialogue": "把余下两盏鲜乳合成乳糜。完成四份奶食订单，行囊就会送来另一座奶房，两座可合成新一级。",
+      "dialogue": "来一碗热乳糜，暖暖赶路人的胃。",
       "priceBand": "quick"
     }
   ]

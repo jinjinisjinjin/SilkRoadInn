@@ -220,22 +220,62 @@ console.log('Board recovery: precise merges, input timestamps, no cooldown repai
       assert.ok(ctx.orthogonalNeighborIndices(index).every(next => ctx.byId.get(ctx.lockedCellItemId(next))?.line === item.foodLineId),
         'The second half of a repair must still be required before finding ' + item.id);
     }
-    // Follow repair order. At every stage all food from current and earlier
-    // lines must be reachable without any reward, tool or later producer.
+    // V5 reserves two breads for the dairy area. No route should ever
+    // depend on an optional reward or a limited generator part.
+    const dairyBreads = ctx.state.boardLayoutVersion === 5 ? [18, 59] : [];
     const lines = new Set();
     for (const line of foodLines) {
       lines.add(line);
       const route = reachableFoods(lines);
       for (const {index,item} of food.filter(cell => lines.has(cell.item.line))) {
+        if (line === 'hubing' && dairyBreads.includes(index)) continue;
         assert.ok(route.opened.has(index), 'Missing path to ' + item.id + ' at ' + index);
       }
       if (line === 'hubing') {
-        assert.equal(route.opened.size, 18, 'Four assembly cells and all fourteen bread cells');
+        assert.equal(route.opened.size, 18 - dairyBreads.length);
+        for (const index of dairyBreads) {
+          assert.equal(ctx.lockedCellItemId(index), 'hubing_05_congchihubing');
+          assert.ok(!route.opened.has(index), 'Lv5 bread should wait for another producer');
+        }
+        if (dairyBreads.length) {
+          // Two Lv7s each need an Lv6 input even if both can use a buried
+          // Lv6. Count all remaining lower bread as free dough equivalents.
+          const remaining = food.filter(({index}) => index !== 29 && route.opened.has(index));
+          assert.ok(remaining.every(({item}) => item.level <= 6), 'No buried Lv7 bypass before dairy');
+          const subsidy = remaining.filter(({item}) => item.level < 6)
+            .reduce((total,{item}) => total + 2 ** (item.level - 1), 0);
+          assert.ok(64 - subsidy >= 31, 'A mill-only rush to Lv8 should still cost at least 31 more dough');
+        }
         assert.ok([14,21,28,36].every(i => route.frontier.has(i)), 'Bells, a coin, a mill part and milk are visible early');
       }
     }
   }
-  for (const [version, destination] of [[3,38], [3,39], [4,38], [4,39]]) {
+  // Remove the delivered bread, add one mill output, and try every possible
+  // sequence of manual drops on visible matches (including newly exposed ones).
+  function afterFirstDelivery() {
+    const original = ctx.state;
+    const routes = [];
+    function explore(state, from, path) {
+      ctx.state = state;
+      const id = state.board[from];
+      const targets = state.revealedCells.filter(i => ctx.lockedCellItemId(i) === id);
+      if (!targets.length) routes.push({path, level: ctx.byId.get(id).level});
+      for (const target of targets) {
+        const branch = structuredClone(state);
+        ctx.state = branch;
+        assert.ok(ctx.unlockLockedCellByMerge(from, target, id));
+        explore(branch, target, [...path, target]);
+      }
+    }
+    const served = structuredClone(original);
+    served.board[29] = null;
+    served.board[38] = dough;
+    explore(served, 38, []);
+    ctx.state = original;
+    return routes;
+  }
+  assert.equal(runInNewContext('BOARD_LAYOUT_VERSION', ctx), 5);
+  for (const [version, destination] of [[3,38], [3,39], [4,38], [4,39], [5,38], [5,39]]) {
     mergedStages.length = 0;
     Object.assign(ctx.state, {
       boardLayoutVersion: version, board: ctx.startingBoard(version), bag: [], storyFlags: {},
@@ -295,6 +335,17 @@ console.log('Board recovery: precise merges, input timestamps, no cooldown repai
       assert.equal(ctx.lockedCellItemId(36), 'dairy_01_milk');
       assert.equal(ctx.lockedCellItemId(28), 'material_mill_01');
       checkCaravanRoutes(hidden);
+      const routes = afterFirstDelivery();
+      if (version === 4) {
+        assert.ok(routes.some(({path, level}) => path.join() === '22,15,37,16' && level === 5),
+          'Saved V4 boards keep their original four-drop route');
+      } else {
+        const levels = hidden.filter(({item}) => item.line === 'hubing').map(({item}) => item.level);
+        assert.equal(levels.filter(level => level <= 3).length, 5);
+        assert.equal(levels.filter(level => level >= 6).length, 4);
+        assert.deepEqual(routes.map(({path}) => path.join()).sort(), ['22,23', '22,37']);
+        assert.ok(routes.every(({level}) => level === 3), 'Both routes stop at a usable Lv3 food');
+      }
     }
     assert.ok([...early.frontier].some(i => ctx.lockedCellItemId(i) === 'dairy_01_milk'));
     const all = reachableFoods(new Set(foodLines));
@@ -304,4 +355,59 @@ console.log('Board recovery: precise merges, input timestamps, no cooldown repai
     }
     console.log(`V${version} opening to ${destination}: three merges, one mill, first bread, ${early.opened.size} mill-accessible cells, ${all.opened.size} accessible without optional items.`);
   }
+}
+
+// Idle hints must use the same board order as delivery, even for partial orders.
+{
+  const items = JSON.parse(readFileSync(resolve(root, 'data/items.json'), 'utf8')).items;
+  const dough = 'hubing_01_dough', bread = 'hubing_02_lubing', sesame = 'hubing_03_humabing';
+  const mill = 'gen_mill_01', scissors = 'tool_splitter_scissors';
+  const orders = {
+    two: { demand: [{ itemId: bread, quantity: 2 }] },
+    mixed: { demand: [{ itemId: bread, quantity: 1 }, { itemId: sesame, quantity: 1 }] },
+    one: { demand: [{ itemId: sesame, quantity: 1 }] },
+  };
+  const state = { board: [], visibleOrders: [], revealedCells: [] };
+  const hints = {
+    state, byId: new Map(items.map(item => [item.id, item])), getOrder: id => orders[id],
+    isBoardCellLocked: index => index === 6,
+    isBoardCellRevealed: index => index === 6 && state.revealedCells.includes(index),
+    lockedCellItemId(index) {
+      assert.ok(hints.isBoardCellRevealed(index), 'Never inspect covered tiles');
+      return bread;
+    },
+  };
+  load(hints, ['mergeDemandReservations', 'idleMergePair', 'removeItems']);
+  function expectPair(board, visibleOrders, expected, revealedCells = []) {
+    Object.assign(state, { board, visibleOrders, revealedCells });
+    const before = JSON.stringify(state);
+    const pair = hints.idleMergePair();
+    assert.deepEqual(pair && Array.from(pair), expected);
+    assert.equal(JSON.stringify(state), before, 'Hint must not mutate play or save data');
+  }
+  expectPair([bread, bread, bread, bread], ['two', 'mixed'], null);
+  expectPair([bread, bread, bread, bread, bread], ['two', 'mixed'], [3, 4]);
+  hints.removeItems(bread, 3);
+  assert.deepEqual(state.board, [null, null, null, bread, bread]);
+  expectPair([bread, bread, bread, bread], ['two', 'one'], [2, 3], [6]);
+  expectPair([bread, bread], ['two', 'one'], null, [6]);
+  expectPair([bread, bread, bread], ['two', 'one'], [2, 6], [6]);
+  expectPair([bread, bread, bread], ['two', 'one'], null);
+  expectPair([bread, null, null, null, null, null, bread], ['one'], null);
+  expectPair([mill, mill, dough, dough, bread, bread], ['one'], [4, 5]);
+  expectPair([mill, mill, dough, dough], ['one'], [2, 3]);
+  expectPair([mill, mill], [], [0, 1]);
+  const max = items.find(item => item.line === 'hubing' && !item.mergeTo).id;
+  expectPair([max, max, scissors, scissors, null, null], [], null);
+  const fresh = 'dairy_01_milk';
+  orders.later = {id:'order_ch1_guide_dairy_milk_single',demand:[{itemId:fresh,quantity:1}]};
+  orders.now = {id:'order_ch1_guide_dairy_rumi',demand:[{itemId:'dairy_02_rumi',quantity:1}]};
+  orders[orders.later.id] = orders.later;
+  Object.assign(state, {ordersConfig:{orders:[orders.later,orders.now]}, generatorLineOrderCounts:{dairy:1}, completedOrderIds:[]});
+  expectPair([fresh, fresh], ['now'], null);
+  expectPair([fresh, fresh, fresh, fresh], ['now'], [1,2]);
+  expectPair([fresh, fresh, fresh], [orders.later.id], [1,2]);
+  state.completedOrderIds.push(orders.later.id);
+  expectPair([fresh, fresh], ['now'], [0,1]);
+  console.log('Idle merge hints: order reservations, priorities, visible sand, max levels and non-mutating selection passed.');
 }
