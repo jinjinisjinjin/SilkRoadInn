@@ -145,6 +145,29 @@ function queueGuestDeparture(orderId, position, afterGift = false) {
   }, delay + duration);
 }
 
+function surfaceAffordableOrder(entries) {
+  if (state.innLevel !== 2 || state.stamina > 10 || entries.length < 3 || entries[0].ready) return;
+  // Only move a guest into view if neither of the first two can be served.
+  // Check available mill outputs against both energy and free space. A
+  // pair of flatbreads can fit in two spaces at ×2. Never count future milk.
+  const mill = state.board.find((id, index) => byId.get(id)?.generatorType === "mill"
+    && byId.get(id).type === "manual_generator" && !isBoardCellLocked(index));
+  const unitCost = byId.get(mill)?.generator?.staminaCost;
+  const multipliers = availableProductionMultipliers();
+  const spare = emptyCellCount();
+  const index = entries.findIndex(({ orderId }) => {
+    const order = getOrder(orderId);
+    if (!order.demand.every(d => ["hubing", "dairy"].includes(byId.get(d.itemId)?.line))) return false;
+    if (missingFoodUnits(order, "dairy")) return false;
+    return multipliers.some(multiplier => {
+      const outputLevel = productionOutputLevel(multiplier);
+      const taps = missingFoodUnits(order, "hubing", { outputLevel });
+      return !taps || (mill && taps <= spare && taps * multiplier * unitCost <= state.stamina);
+    });
+  });
+  if (index > 1) entries.splice(1, 0, ...entries.splice(index, 1));
+}
+
 function orderPresentationEntries() {
   const pending = servedRegularCustomerGift();
   const waiting = new Map();
@@ -156,6 +179,7 @@ function orderPresentationEntries() {
     .filter(orderId => !waiting.has(orderId) && !departingGuests.has(orderId))
     .map((orderId, index) => ({ orderId, index, ready: canCompleteOrder(getOrder(orderId)) }))
     .sort((a, b) => Number(b.ready) - Number(a.ready) || a.index - b.index);
+  surfaceAffordableOrder(entries);
   const guests = [...departingGuests.values()].map(departure => ({ ...departure, departure, served: true }));
   for (const guest of waiting.values()) guests.push({ ...guest, served: true });
   guests.sort((a, b) => a.position - b.position).forEach(guest => {

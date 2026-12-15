@@ -78,11 +78,16 @@ const milk = {
 };
 milk.state.bag = [];
 milk.isBoardCellLocked = () => false;
-load(milk, ['canSupplyDairy']);
+milk.nextStoryOrderId = () => null;
+load(milk, ['missingFoodUnits', 'canSupplyDairy', 'progressedOrderCandidates']);
 load(milk, ['syncMilkIntroductionOrder'], readFileSync(resolve(root, 'progression-help.js'), 'utf8'));
 assert.equal(milk.syncMilkIntroductionOrder(), true);
 assert.equal(milk.state.visibleOrders.length, 2); assert.ok(milk.state.visibleOrders.includes('old_guest'));
 assert.equal(milk.syncMilkIntroductionOrder(), false, 'One milk guest suffices');
+const justServed = milk.state.visibleOrders.shift();
+milk.state.recentOrderIds = [justServed];
+assert.ok(milk.syncMilkIntroductionOrder());
+assert.notEqual(milk.state.visibleOrders[0], justServed, 'The milk bridge rotates when another usable tray exists');
 milk.state.visibleOrders = ['old_guest']; milk.state.innLevel = 3;
 assert.equal(milk.syncMilkIntroductionOrder(), false, 'No forced milk slot in later chapters');
 milk.state.innLevel = 2; milk.state.board = [];

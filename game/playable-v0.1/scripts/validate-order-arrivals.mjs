@@ -25,8 +25,9 @@ const c = createContext({ Math: math, byId: new Map(), isBoardCellLocked: () => 
 for (const name of ['generatorItemId', 'buildConfiguredGeneratorItems', 'migrateLegacyGeneratorId', 'isGeneratorPiece',
   'highestOwnedGeneratorLevel', 'orderUnlockConditionMet', 'orderDemandLinesUnlocked', 'orderProgressConditionsMet',
   'dairyIntroductionAllows', 'isOrderEligible', 'orderItemCoinValue', 'calculatedOrderCoinReward', 'orderPricingBand',
-  'orderMatchesBand', 'rollVisibleOrderTarget', 'missingVisibleOrderBandId', 'nextStoryOrderId', 'normalizeOrderArrivalSupport', 'observeOrderArrivalOwnership', 'canSupplyDairy', 'createOrderArrivalSupportEvent', 'effectiveBoardItemCount', 'syncStoryOrderAvailability', 'syncVisibleOrders',
-  'getOrder', 'progressedOrderCandidates', 'pickOrder']) {
+  'orderMatchesBand', 'rollVisibleOrderTarget', 'missingVisibleOrderBandId', 'nextStoryOrderId', 'normalizeOrderArrivalSupport', 'observeOrderArrivalOwnership', 'missingFoodUnits', 'canSupplyDairy', 'createOrderArrivalSupportEvent', 'effectiveBoardItemCount', 'syncStoryOrderAvailability', 'syncVisibleOrders',
+  'getOrder', 'progressedOrderCandidates', 'pickOrder', 'emptyCellCount', 'countItem', 'canCompleteOrder',
+  'availableProductionMultipliers', 'productionOutputLevel']) {
   const start = source.indexOf(`function ${name}(`), end = source.indexOf('\n}\n', start);
   assert.ok(start >= 0 && end > start, name);
   runInContext(source.slice(start, end + 2), c);
@@ -445,3 +446,65 @@ c.state.board = ['gen_dairy_01'];
 assert.equal(c.syncStoryOrderAvailability(), false, 'Bread still requires a mill');
 assert.deepEqual(c.state.storyFlags, {});
 console.log('Menu repair: parallel milk lessons, equal price, producer checks, fixed recipes and old saves passed.');
+
+// A delivery at the second inn used to force the only goal recipe straight
+// back into the queue, even if another guest could order a different tray.
+const triple = c.getOrder('order_exp_goal_001');
+const seated = [mixed.id, 'order_012_changan_maid_lubing', oil.id];
+menuState(3, ['dairy_03_laojiang'], [...seated]);
+delete c.state.renovationChoices.kitchen_repair;
+Object.assign(c.state, {
+  completedOrders: 30, recentOrderIds: [triple.id],
+  unlockedFoodLevels: { hubing: 4, dairy: 3 },
+  orderArrivalSupport: c.normalizeOrderArrivalSupport(null, 29),
+});
+c.state.completedOrderIds.push(firstTaste.id, oil.id, triple.id, milkFirst, porridgeFirst, porridgeLast);
+assert.ok(c.isOrderEligible(triple));
+assert.equal(c.pickOrder('goal').id, bundle.id, 'Keep the nearest available payout after serving three oil cakes');
+c.rollVisibleOrderTarget = () => 7;
+c.syncVisibleOrders();
+const rotated = ids();
+assert.deepEqual(rotated.slice(0, seated.length), seated);
+assert.ok(rotated.includes(bundle.id) && !rotated.includes(triple.id), 'No immediate repeat on multi-guest refill');
+assert.ok(!rotated.includes(pair.id) && !rotated.includes(samePair.id), 'Different guests cannot duplicate a waiting recipe');
+c.syncVisibleOrders({allowArrivals: false});
+assert.deepEqual(ids(), rotated);
+c.state.visibleOrders = [];
+c.state.recentOrderIds = [pair.id];
+assert.deepEqual(c.progressedOrderCandidates([samePair, mixed]), [mixed]);
+assert.deepEqual(c.progressedOrderCandidates([samePair]), [samePair], 'Limited pools can still provide a meal');
+assert.ok(c.progressedOrderCandidates([{...samePair, oneTime: true}, mixed]).length === 2);
+assert.equal(c.pickOrder('goal').id, triple.id, 'The oil tray is available again after another recipe');
+
+runInContext(readFileSync(resolve(root, 'regular-customer-gifts.js'), 'utf8'), c);
+const lowQueue = [milkLast, triple.id, bundle.id, pair.id];
+c.state.visibleOrders = [...lowQueue];
+c.state.stamina = 7;
+c.state.board = ['gen_mill_04', 'gen_dairy_01', 'dairy_03_laojiang', null, null, null, null];
+const presented = () => Array.from(c.orderPresentationEntries(), e => e.orderId);
+assert.deepEqual(presented(), [milkLast, pair.id, triple.id, bundle.id]);
+assert.deepEqual(ids(), lowQueue, 'Only the presentation changes');
+c.state.board.length = 5;
+assert.equal(presented()[1], pair.id, 'Two empty cells suffice for two ×2 mill outputs');
+c.state.board.pop();
+assert.deepEqual(presented(), lowQueue, 'One space cannot hold the pair');
+c.state.board.push(null, null, null);
+c.state.stamina = 11;
+assert.deepEqual(presented(), lowQueue);
+c.state.stamina = 3;
+assert.deepEqual(presented(), lowQueue, 'Insufficient stamina');
+c.state.board[3] = 'hubing_01_dough';
+assert.equal(presented()[1], pair.id, 'One usable dough saves one bell');
+c.isBoardCellLocked = i => i === 3;
+assert.deepEqual(presented(), lowQueue, 'Covered food is not free inventory');
+c.isBoardCellLocked = () => false;
+c.state.board[0] = null;
+assert.deepEqual(presented(), lowQueue, 'No usable mill');
+c.state.board[0] = 'gen_mill_04';
+c.state.board[4] = 'dairy_01_milk';
+assert.deepEqual(presented(), lowQueue, 'A ready meal stays first');
+c.state.board[4] = null;
+c.state.pendingGeneratorProgressGifts = [{ orderId: oil.id, rewardId: 'gift', position: 0 }];
+c.state.claimedGeneratorProgressRewards = [];
+assert.equal(presented()[0], oil.id, 'Gift collection keeps its seat');
+console.log('Second inn: recipe rotation, payout fallback, reload and low-energy visibility passed.');

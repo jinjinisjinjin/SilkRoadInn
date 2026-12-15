@@ -11057,27 +11057,34 @@ function observeOrderArrivalOwnership() {
   }
 }
 
-function canSupplyDairy(order) {
+function missingFoodUnits(order, line, { includeBag = false, outputLevel = 1 } = {}) {
   const stock = new Map();
   const add = id => {
     const item = byId.get(id);
-    if (item?.line === "dairy" && !item.type) stock.set(item.level, (stock.get(item.level) ?? 0) + 1);
+    if (item?.line === line && !item.type) stock.set(item.level, (stock.get(item.level) ?? 0) + 1);
   };
   state.board.forEach((id, index) => {
     if (id && !isBoardCellLocked(index)) add(id);
   });
-  state.bag.forEach(add);
+  if (includeBag) state.bag.forEach(add);
   // Reserve lower demands first. Existing higher food cannot be split, and
   // future timed milk output is not treated as a currently usable target.
-  const wanted = order.demand.filter((demand) => byId.get(demand.itemId)?.line === "dairy")
+  const wanted = order.demand.filter((demand) => byId.get(demand.itemId)?.line === line)
     .map((demand) => ({ level: byId.get(demand.itemId).level, quantity: demand.quantity }))
     .sort((a, b) => a.level - b.level);
   const take = (level, quantity) => {
     const exact = Math.min(quantity, stock.get(level) ?? 0);
     stock.set(level, (stock.get(level) ?? 0) - exact);
-    return exact === quantity || (level > 1 && take(level - 1, 2 * (quantity - exact)));
+    const missing = quantity - exact;
+    if (!missing || level === outputLevel) return missing;
+    if (level < outputLevel) return Infinity;
+    return take(level - 1, 2 * missing);
   };
-  return wanted.every((demand) => take(demand.level, demand.quantity));
+  return wanted.reduce((sum, demand) => sum + take(demand.level, demand.quantity), 0);
+}
+
+function canSupplyDairy(order) {
+  return missingFoodUnits(order, "dairy", { includeBag: true }) === 0;
 }
 
 function createOrderArrivalSupportEvent({ allowArrivals = true } = {}) {
@@ -11147,7 +11154,8 @@ function createOrderArrivalSupportEvent({ allowArrivals = true } = {}) {
         - Number((state.recentOrderIds ?? []).includes(b.id))
         || calculatedOrderCoinReward(a) - calculatedOrderCoinReward(b) || a.id.localeCompare(b.id));
       if (!pool.length) return;
-      state.visibleOrders.push(pool[0].id);
+      const choices = state.innLevel === 2 ? progressedOrderCandidates(pool) : pool;
+      state.visibleOrders.push(choices[0].id);
       saved.lastProtectedOrder = current;
       served = true;
     },
@@ -11164,7 +11172,7 @@ function createOrderArrivalSupportEvent({ allowArrivals = true } = {}) {
         });
       }
       if (!pool.length) return null;
-      const order = weighted(pool);
+      const order = weighted(state.innLevel === 2 ? progressedOrderCandidates(pool) : pool);
       served = true;
       saved.lastProtectedOrder = current;
       return order;
@@ -11284,11 +11292,26 @@ function recordRecentOrder(orderId) {
 }
 
 function progressedOrderCandidates(candidates) {
+  const recipe = order => order.demand.map(d => `${d.itemId}:${d.quantity}`).sort().join("|");
+  if (state.innLevel === 2) {
+    // At the first dairy stop a single expensive recipe can fill an entire
+    // price band. Rotate trays before choosing a band, even across guests.
+    const last = getOrder(state.recentOrderIds?.at(-1));
+    const recent = last && recipe(last);
+    const waiting = new Set(state.visibleOrders.map(getOrder).filter(Boolean).map(recipe));
+    if (!recent && !waiting.size) return candidates;
+    const main = nextStoryOrderId();
+    const protectedOrder = o => o.id === main || o.oneTime || o.generatorMasteryCategory;
+    const distinct = candidates.filter(o => protectedOrder(o) || !waiting.has(recipe(o)));
+    const fresh = distinct.filter(o => protectedOrder(o) || recipe(o) !== recent);
+    if (fresh.length) return fresh;
+    if (distinct.length) return distinct;
+    return candidates;
+  }
   // In the mill-only opening several different guests ask for the same
   // portions. Rotate recipes before pricing bands can force a repeat.
   if (state.innLevel === 1 && state.unlockedGeneratorCategories?.length === 1
     && state.unlockedGeneratorCategories[0] === "mill") {
-    const recipe = order => order.demand.map(d => `${d.itemId}:${d.quantity}`).sort().join("|");
     const waiting = new Set(state.visibleOrders.map(getOrder).filter(Boolean).map(recipe));
     const recent = (state.recentOrderIds ?? []).slice(-2).map(getOrder).filter(Boolean).map(recipe);
     const distinct = candidates.filter(order => !waiting.has(recipe(order)));
@@ -11360,6 +11383,13 @@ function pickOrder(bandId = null) {
     && (!reservedForMain || !isHighOrder(order) || order.id === mainOrder?.id || preparesMainGenerator(order)));
   const progressed = progressedOrderCandidates(allCandidates);
   const bandCandidates = progressed.filter((order) => orderMatchesBand(order, bandId));
+  // When rotation removes the only high-paying tray, fill from the closest
+  // available payout instead of drawing an arbitrary low-value replacement.
+  if (state.innLevel === 2 && bandId === "goal" && !bandCandidates.length
+    && allCandidates.some(order => orderMatchesBand(order, bandId))) {
+    const best = Math.max(...progressed.map(calculatedOrderCoinReward));
+    bandCandidates.push(...progressed.filter(order => calculatedOrderCoinReward(order) === best));
+  }
   const candidates = bandCandidates.length ? bandCandidates : bandId ? [] : progressed;
   if (!candidates.length) return null;
   const band = (state.economyConfig?.orderPricing?.bands ?? []).find((entry) => entry.id === bandId);
