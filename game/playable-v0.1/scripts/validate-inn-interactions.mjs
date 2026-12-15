@@ -59,7 +59,7 @@ const h = {
   isBoardCellRevealed: index => index === 1, isBoardCellLocked: index => index === 1,
   lockedCellItemId: () => 'dough', countItem: id => h.state.board.filter(value => value === id).length,
 };
-load(h, ['fullBoardLockedMergeHint']);
+load(h, ['mergeDemandReservations', 'fullBoardLockedMergeHint']);
 assert.equal(h.fullBoardLockedMergeHint().resultName, '炉饼');
 orders.push({ id: 'short', demand: [{ itemId: 'dough', quantity: 1 }] });
 h.state.visibleOrders.push('short');
@@ -76,6 +76,9 @@ const milk = {
   getOrder: id => actualOrders.find(order => order.id === id),
   isOrderEligible: order => !order.oneTime && !milk.state.visibleOrders.includes(order.id),
 };
+milk.state.bag = [];
+milk.isBoardCellLocked = () => false;
+load(milk, ['canSupplyDairy']);
 load(milk, ['syncMilkIntroductionOrder'], readFileSync(resolve(root, 'progression-help.js'), 'utf8'));
 assert.equal(milk.syncMilkIntroductionOrder(), true);
 assert.equal(milk.state.visibleOrders.length, 2); assert.ok(milk.state.visibleOrders.includes('old_guest'));

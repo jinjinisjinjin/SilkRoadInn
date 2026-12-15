@@ -17,7 +17,10 @@ for(const id of ['order_008_uighur_yangrou','order_009_mystery_suibing','order_0
 }
 const guides=orders.filter(o=>o.id.startsWith('order_ch1_guide_dairy_'));
 assert.equal(guides.length,4);assert.equal(guides.reduce((sum,o)=>sum+o.demand.reduce((s,d)=>s+d.quantity*2**(items.get(d.itemId).level-1),0),0),6,'Four milk lessons fit the first six-output batch');
-for(const o of guides)assert.equal(c.dairyIntroductionAllows(o),true);
+for(const o of guides){
+  assert.equal(c.dairyIntroductionAllows(o),false,'Random refills must not prebook dairy lessons');
+  assert.equal(c.dairyIntroductionAllows(o,true),true);
+}
 const regular=orders.find(o=>o.requiredGeneratorCategories?.includes('dairy')&&!o.id.startsWith('order_ch1_guide_dairy_'));
 assert.equal(c.dairyIntroductionAllows(regular),false);
 state.visibleOrders=[regular.id];assert.equal(c.dairyIntroductionAllows(regular),true,'Existing waiting guest must remain');
@@ -31,7 +34,13 @@ assert.deepEqual([...merges],[6,16,30,80,120]);
 assert.ok(120<7*(100/4-1),'Final raw merge goal fits under one 100-energy ×4 session per day (not a simulated completion claim)');
 const help=readFileSync(resolve(root,'progression-help.js'),'utf8');
 const start=help.indexOf('function syncMilkIntroductionOrder('),end=help.indexOf('\n}',start)+2;
-Object.assign(c,{ownsGeneratorCategory:()=>true,isOrderEligible:()=>true});state.ordersConfig={orders};state.generatorLineOrderCounts.dairy=0;state.visibleOrders=['existing_guest'];state.completedOrderIds=[];
+Object.assign(c,{ownsGeneratorCategory:()=>true,byId:items,isBoardCellLocked:()=>false,
+  getOrder:id=>orders.find(o=>o.id===id),
+  isOrderEligible:(o,opts)=>!state.completedOrderIds.includes(o.id)&&!state.visibleOrders.includes(o.id)&&c.dairyIntroductionAllows(o,opts.introducingMilk)});
+state.ordersConfig={orders};state.generatorLineOrderCounts.dairy=0;state.visibleOrders=['existing_guest'];state.completedOrderIds=[];
+state.board=Array(6).fill('dairy_01_milk');state.bag=[];
+const stock=app.indexOf('function canSupplyDairy(');
+runInContext(app.slice(stock,app.indexOf('\n}',stock)+2),c);
 runInContext(help.slice(start,end),c);assert.equal(c.syncMilkIntroductionOrder(),true);assert.equal(state.visibleOrders[0],guides[0].id);assert.ok(state.visibleOrders.includes('existing_guest'));assert.equal(c.syncMilkIntroductionOrder(),false);
-state.completedOrderIds.push(guides[0].id);c.syncMilkIntroductionOrder();assert.equal(state.visibleOrders[0],guides[1].id,'Next lesson appears without discarding waiting orders');
+state.visibleOrders.shift();state.board.pop();state.completedOrderIds.push(guides[0].id);c.syncMilkIntroductionOrder();assert.equal(state.visibleOrders[0],guides[1].id,'Next lesson appears without discarding waiting orders');
 console.log('Pacing: real part totals, first milk supply, four lessons/six milk, existing guest preservation, one-time main bonuses and activity effort envelope passed.');

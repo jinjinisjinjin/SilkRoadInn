@@ -1,14 +1,10 @@
 function orderGateDescription(order) {
+  if (order?.requiredGeneratorCategories?.includes("dairy") && !dairyIntroductionAllows(order)) {
+    if (!ownsGeneratorCategory("dairy")) return "先开启奶房";
+    return `先交奶食订单 ${state.generatorLineOrderCounts.dairy ?? 0}/4`;
+  }
   const foods = order?.demand.map(demand => `${byId.get(demand.itemId)?.name ?? "食品"} ×${demand.quantity}`).join("、") ?? "";
   return `交付「${order?.npcName ?? "旅人"}」：${foods}`;
-}
-
-function syncStoryOrderAvailability() {
-  const order = getOrder(nextStoryOrderId());
-  if (!order || state.visibleOrders.includes(order.id) || !isOrderEligible(order, { ignoreVisible: true, ignoreWeight: true })) return false;
-  state.visibleOrders.unshift(order.id);
-  // Keep waiting guests when a discovery brings the main quest into view.
-  return true;
 }
 
 function normalizeWeeklyRewardReceipts(value) {
@@ -48,14 +44,20 @@ function syncMilkIntroductionOrder() {
     const candidates = state.ordersConfig.orders.filter(order => order.priceBand === "quick"
       && order.demand.some(entry => byId.get(entry.itemId)?.line === "dairy")
       && order.demand.every(entry => (byId.get(entry.itemId)?.level ?? Infinity) <= 2)
-      && isOrderEligible(order));
+      && isOrderEligible(order) && canSupplyDairy(order));
     candidates.sort((left, right) => cost(left) - cost(right));
     if (!candidates.length) return false;
     state.visibleOrders.unshift(candidates[0].id);
     return true;
   }
-  const order = state.ordersConfig.orders.find(order => order.id.startsWith("order_ch1_guide_dairy_") && !state.completedOrderIds.includes(order.id));
-  if (!order || state.visibleOrders.includes(order.id) || !isOrderEligible(order, { ignoreVisible: true, ignoreWeight: true })) return false;
+  // Keep any waiting guest, including old saves with a temporarily blocked
+  // milk request. Offer one other lesson only if its ingredients are on hand.
+  if (state.visibleOrders.some(id => id.startsWith("order_ch1_guide_dairy_") && canSupplyDairy(getOrder(id)))) return false;
+  const order = state.ordersConfig.orders.find(candidate =>
+    candidate.id.startsWith("order_ch1_guide_dairy_")
+    && isOrderEligible(candidate, { introducingMilk: true })
+    && canSupplyDairy(candidate));
+  if (!order) return false;
   state.visibleOrders.unshift(order.id);
   return true;
 }
