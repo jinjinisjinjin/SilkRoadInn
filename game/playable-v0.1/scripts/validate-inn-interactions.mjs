@@ -47,6 +47,24 @@ await r.closeRepairPlayer({ id: 'kitchen' }, { completed: true });
 r.activeLongscrollClueCamera = {}; finish(); assert.equal(renders, 1);
 r.activeLongscrollClueCamera = null; finish(); assert.equal(renders, 2);
 r.state.currentPage = 'board'; finish(); assert.equal(r.repairReturnCastMilestoneId, null);
+r.state.currentPage = 'inn'; finish(); assert.equal(renders, 2, 'Returning must not revive an expired spotlight');
+
+const nav = {
+  state: { currentPage: 'inn', pendingRepairFollowupIds: [] },
+  pageSwitchInProgress: false, repairReturnCastMilestoneId: 'first_seat',
+  closeAudioSettings() {}, clearBoardReturnGuide() {}, scheduleInnPackageRelease() {},
+  playSfx() {}, playPageDoorTransition: swap => swap(), render() {}, startBgmIfAllowed() {},
+  tickGenerators() {}, saveState() {},
+};
+load(nav, ['switchPage']);
+await nav.switchPage('board');
+assert.equal(nav.repairReturnCastMilestoneId, null, 'An unread optional note must not block the next visit');
+nav.state.currentPage = 'inn';
+nav.repairReturnCastMilestoneId = 'codex_first_phase';
+nav.state.pendingRepairFollowupIds.push('codex_first_phase');
+await nav.switchPage('board');
+assert.equal(nav.repairReturnCastMilestoneId, 'codex_first_phase');
+assert.deepEqual(nav.state.pendingRepairFollowupIds, ['codex_first_phase']);
 
 const items = new Map([
   ['dough', { id: 'dough', name: '麦面剂', line: 'hubing', level: 1, mergeTo: 'bread' }],

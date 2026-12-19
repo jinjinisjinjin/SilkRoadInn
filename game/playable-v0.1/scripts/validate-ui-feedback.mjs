@@ -19,6 +19,21 @@ let dialogs = 0;
 const notices = [];
 const remembered = new Set();
 const element = () => ({ classList: { toggle() {} }, closest: () => element() });
+const renown = {
+  state: { caravanRenown: { progress: 9, target: 10, claimed: false } },
+  els: { renownEventBtn: { ...element(), setAttribute() {} }, renownEventBadge: {} },
+  caravanRenownIsActive: () => true,
+  syncCaravanRenownState: () => false,
+  syncCaravanRenownOrders: () => false,
+};
+load(renown, ["caravanRenownIsComplete", "renderCaravanRenownEntry"]);
+for (const [progress, badge] of [[9, "9/10"], [10, "领取"], [0, "0/10"]]) {
+  renown.state.caravanRenown.progress = progress;
+  renown.renderCaravanRenownEntry();
+  assert.equal(renown.els.renownEventBadge.textContent, badge);
+  assert.equal(renown.els.renownEventBtn.title.includes("领取"), badge === "领取");
+}
+
 const c = {
   state: { tutorialStep: 1, unlockedCodex: new Set() },
   codexById: new Map(entries.map(entry => [entry.id, entry])),

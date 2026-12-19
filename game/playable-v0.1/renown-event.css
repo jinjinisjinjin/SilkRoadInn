@@ -108,11 +108,15 @@
   display: none;
 }
 
+.renown-event-entry .renown-seal {
+  top: -3px;
+}
+
 .renown-event-badge {
   position: absolute;
   z-index: 3;
   left: 50%;
-  bottom: -3px;
+  bottom: -6px;
   min-width: 28px;
   padding: 1px 4px;
   border: 1px solid rgba(155, 57, 47, 0.62);
@@ -126,6 +130,18 @@
 
 .renown-event-entry.is-complete {
   animation: renownEntryReady 1.4s ease-in-out infinite;
+}
+
+.renown-event-entry.is-complete .renown-event-badge {
+  bottom: -10px;
+  padding: 1px 3px;
+  border-color: #f4cc83;
+  color: #fff5d7;
+  background: #963b28;
+  box-shadow: 0 1px 2px #50271166;
+  font-size: 11px;
+  white-space: nowrap;
+  transform: translateX(-50%);
 }
 
 @keyframes renownEntryReady {

@@ -1114,6 +1114,7 @@ const els = {
   pieceDetailName: document.querySelector("#pieceDetailName"),
   pieceDetailMeta: document.querySelector("#pieceDetailMeta"),
   pieceDetailText: document.querySelector("#pieceDetailText"),
+  pieceDiscovery: document.querySelector("#pieceDiscovery"),
   debugStaminaBtn: document.querySelector("#debugStaminaBtn"),
   debugDoughBtn: document.querySelector("#debugDoughBtn"),
   debugRenovationBtn: document.querySelector("#debugRenovationBtn"),
@@ -4569,6 +4570,11 @@ async function switchPage(page) {
     if (page !== previousPage) playSfx(page === "inn" ? "enterShop" : "exitShop");
     await playPageDoorTransition(() => {
       state.currentPage = page;
+      // Only chapter endings own a required follow-up. A visit to the kitchen
+      // ends the ordinary completion spotlight, without claiming the clue.
+      if (page === "board" && !state.pendingRepairFollowupIds.includes(repairReturnCastMilestoneId)) {
+        repairReturnCastMilestoneId = null;
+      }
       if (page === "inn" && pendingRepairAfterStoryMilestoneId) {
         repairReturnCastMilestoneId = pendingRepairAfterStoryMilestoneId;
         pendingRepairAfterStoryMilestoneId = null;
@@ -6875,12 +6881,13 @@ async function closeRepairPlayer(milestone, { completed = false } = {}) {
   playSfx("repairComplete");
   const revealHold = playRepairCompleteEffect(milestone);
   setTimeout(() => {
+    if (repairReturnCastMilestoneId !== milestone.id) return;
     if (state.currentPage !== "inn") {
       repairReturnCastMilestoneId = null;
       return;
     }
     const historicalNote = historicalNoteForRepair(milestone.id);
-    if (historicalNote && repairReturnCastMilestoneId === milestone.id) {
+    if (historicalNote) {
       if (activeLongscrollClueCamera || els.historicalNoteModal?.open) return;
       render();
       centerInnSceneOnPosition(milestone.longscrollRegionIds);
@@ -7872,7 +7879,8 @@ function canCompleteOrder(order) {
 function renderOrders() {
   // Keep waiting guests and their input targets mounted until the card's
   // contents or missing-food counts actually change.
-  const entries = orderPresentationEntries();
+  const browsing = els.orders.scrollLeft > 1 || dragging || els.orders.matches(":active");
+  const entries = orderPresentationEntries(browsing ? Array.from(els.orders.children, card => card.dataset.orderId) : null);
   const renderKey = JSON.stringify(entries.map(({ orderId, served, departure }) => {
     const order = getOrder(orderId);
     return order && [order.id, Boolean(served), departure?.startsAt, currentOrderCoinReward(order),
@@ -8106,20 +8114,121 @@ function idleMergePair() {
   return best;
 }
 
+// Only suggest a move when the milk is already in the room and has nowhere
+// to land. Reading stock here must not start a new batch or touch the save.
+function blockedDairyMove() {
+  if (emptyCellCount() < 3) return null;
+  const source = state.board.findIndex((id, i) => {
+    if (byId.get(id)?.generatorType !== "dairy" || isBoardCellLocked(i)) return false;
+    const stock = state.generatorStates[boardGeneratorStateKey(i)];
+    return stock?.itemId === id && stock.remainingOutputs > 0 && !stock.cooldownEnd
+      && !neighborEmptyIndices(i).length;
+  });
+  if (source < 0) return null;
+  let waiting = 0;
+  for (const id of state.visibleOrders) {
+    const order = getOrder(id);
+    if (!order?.demand.some(d => byId.get(d.itemId)?.line === "dairy")) continue;
+    if (!missingFoodUnits(order, "dairy")) return null;
+    waiting++;
+  }
+  if (waiting < 2) return null;
+
+  // Prefer a short move into a pocket of open cells. The vacated source
+  // cannot be a neighbour of any empty tile while it is blocked.
+  let target = -1, best = Infinity;
+  state.board.forEach((id, i) => {
+    if (id || isBoardCellLocked(i)) return;
+    const spaces = neighborEmptyIndices(i).length;
+    if (!spaces) return;
+    const dx = i % BOARD_COLUMNS - source % BOARD_COLUMNS;
+    const dy = Math.floor(i / BOARD_COLUMNS) - Math.floor(source / BOARD_COLUMNS);
+    const score = dx * dx + dy * dy + Math.abs(3 - spaces);
+    if (score < best) {
+      best = score;
+      target = i;
+    }
+  });
+  return target < 0 ? null : { source, target };
+}
+
 function bindIdleMergeHints() {
   let timer;
+  let dairyTimer;
+  let discoveryTimer;
+  const hintedLines = new Set();
+  let lastDairyHint = -Infinity;
+  let preview;
   let animations = [];
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   function cancel() {
     clearTimeout(timer);
+    clearTimeout(dairyTimer);
+    clearTimeout(discoveryTimer);
+    preview?.remove();
+    preview = null;
     for (const animation of animations) animation.cancel();
     animations = [];
   }
-  function suggest() {
-    if (state.currentPage !== "board" || pageSwitchInProgress || document.hidden || dragging || reducedMotion.matches) return;
-    if (document.querySelector("dialog[open], #app[inert], #newPlayerGuide:not([hidden]), #customerGiftReceived:not([hidden]), #repairPlayerLayer:not([hidden]), #loadingOverlay:not([hidden]), #audioSettingsPanel:not([hidden])")) return;
+  function canSuggest() {
+    if (state.currentPage !== "board" || pageSwitchInProgress || document.hidden || dragging || reducedMotion.matches) return false;
+    if (document.querySelector("dialog[open], #app[inert], #newPlayerGuide:not([hidden]), #customerGiftReceived:not([hidden]), #repairPlayerLayer:not([hidden]), #loadingOverlay:not([hidden]), #audioSettingsPanel:not([hidden])")) return false;
     const selected = byId.get(state.board[state.selectedIndex]);
-    if (selected?.type === "splitter_tool" || selected?.type === "upgrade_tool") return;
+    return selected?.type !== "splitter_tool" && selected?.type !== "upgrade_tool";
+  }
+  function suggestDiscovery(index, item) {
+    if (!canSuggest() || state.selectedIndex !== index || state.board[index] !== item.id) return;
+    const discovery = masteryDiscovery(item);
+    if (!discovery) return;
+    const target = masterySandTarget(discovery);
+    const cell = target == null ? null : els.board.children[target];
+    if (!cell?.animate || !cell.classList.contains("locked-revealed")) return;
+    hintedLines.add(item.foodLineId);
+    clearTimeout(timer);
+    clearTimeout(dairyTimer);
+    const glow = "inset 0 0 0 2px #fff5b0, inset 0 0 14px #ffdc6a, 0 0 8px #ffce46";
+    animations = [cell.animate([
+      {}, { boxShadow: glow, offset: .38 }, { boxShadow: glow, offset: .62 }, {},
+    ], { id: "mastery-sand-hint", duration: 1550, easing: "ease-in-out" })];
+  }
+  function suggestDairy() {
+    if (!canSuggest() || state.completedOrders - lastDairyHint < 3) return;
+    const move = blockedDairyMove();
+    if (!move) return;
+    const icon = els.board.children[move.source]?.querySelector(".item.generator");
+    const cell = els.board.children[move.target];
+    if (!icon?.animate || !cell?.animate) return;
+    const from = icon.getBoundingClientRect(), to = cell.getBoundingClientRect();
+    const dx = to.left + to.width / 2 - from.left - from.width / 2;
+    const dy = to.top + to.height / 2 - from.top - from.height / 2;
+    const ghost = document.createElement("img");
+    ghost.alt = "";
+    ghost.src = icon.src;
+    ghost.draggable = false;
+    Object.assign(ghost.style, {
+      position: "fixed", pointerEvents: "none", zIndex: "20", objectFit: "contain",
+      left: from.left + "px", top: from.top + "px", width: from.width + "px", height: from.height + "px",
+    });
+    document.body.append(ghost);
+    preview = ghost;
+    lastDairyHint = state.completedOrders;
+    clearTimeout(timer);
+    const timing = { id: "milk-space-hint", duration: 1550, easing: "ease-in-out" };
+    animations = [
+      cell.animate([
+        {}, { boxShadow: "inset 0 0 0 2px #46836b, inset 0 0 12px #fff7ab", offset: .38 },
+        { boxShadow: "inset 0 0 0 2px #46836b, inset 0 0 12px #fff7ab", offset: .78 }, {},
+      ], timing),
+      ghost.animate([
+        { translate: "0 0", opacity: 0 }, { translate: "0 -3px", opacity: .68, offset: .2 },
+        { translate: dx + "px " + dy + "px", opacity: .64, offset: .74 },
+        { translate: dx + "px " + dy + "px", opacity: 0 },
+      ], timing),
+    ];
+    animations[1].onfinish = () => ghost.remove();
+  }
+  function suggest() {
+    if (!canSuggest()) return;
     const pair = idleMergePair();
     if (!pair) return;
     const icons = pair.map(index => els.board.children[index]?.querySelector(".item, .bonus-coin, .bonus-ruby, .bonus-stamina"));
@@ -8131,15 +8240,30 @@ function bindIdleMergeHints() {
     ], { id: "idle-merge-hint", duration: 900, easing: "ease-in-out" }));
   }
   // One hint per pause. Passive stamina updates must not restart it.
-  function schedule() {
+  function schedule(event) {
     cancel();
-    if (!document.hidden && !reducedMotion.matches) timer = setTimeout(suggest, 5000);
+    if (!document.hidden && !reducedMotion.matches) {
+      // Capture the tap before the board handles it, then check the resulting
+      // selection after a burst of production. Never treat a drag as a tap.
+      const index = event?.type === "pointerup" && dragging && !dragging.moved
+        ? dragging.fromIndex
+        : event?.type === "keydown" && ["Enter", " "].includes(event.key)
+          ? getCellIndexFromEventTarget(event) : null;
+      const item = index == null ? null : byId.get(state.board[index]);
+      if (item?.masteryOrderId && !hintedLines.has(item.foodLineId)) {
+        discoveryTimer = setTimeout(() => suggestDiscovery(index, item), 380);
+      }
+      dairyTimer = setTimeout(suggestDairy, 2600);
+      timer = setTimeout(suggest, 5000);
+    }
   }
   document.addEventListener("pointerdown", cancel, true);
   for (const event of ["pointerup", "pointercancel", "keydown", "wheel", "close", "visibilitychange"]) {
     document.addEventListener(event, schedule, { capture: true, passive: true });
   }
   window.addEventListener("blur", cancel);
+  window.addEventListener("resize", cancel);
+  reducedMotion.addEventListener?.("change", schedule);
   window.addEventListener("focus", schedule);
   schedule();
 }
@@ -8646,6 +8770,8 @@ function openSelectedPieceDetail() {
   els.pieceDetailIcon.src = itemAssetSrc(item);
   els.pieceDetailIcon.alt = item.name;
   els.pieceDetailName.textContent = item.name;
+  els.pieceDiscovery.hidden = true;
+  els.pieceDiscovery.replaceChildren();
   if (item.type === "bonus_bubble") {
     const bubbleState = state.bubbleStates[itemId];
     const seconds = bubbleState ? Math.max(0, Math.ceil((bubbleState.expiresAt - Date.now()) / 1000)) : 0;
@@ -8682,12 +8808,20 @@ function openSelectedPieceDetail() {
   els.pieceDetailMeta.textContent = isGeneratorPiece(item)
     ? `Lv${item.level ?? 1} · ${item.modernName ?? "生成器"}`
     : `Lv${item.level ?? 1} · ${removalAction.mode === "delete" ? "删除不返还铜币" : `出售可得 ${removalAction.value} 铜币`}`;
+  const next = masteryDiscovery(item)?.next;
+  if (next) {
+    const icon = new Image();
+    icon.src = itemAssetSrc(next);
+    icon.alt = "";
+    els.pieceDiscovery.append("待发现", icon, `${next.name} Lv${next.level}`);
+    els.pieceDiscovery.hidden = false;
+  }
   if (item.type === "manual_generator") {
     const outputItem = manualGeneratorOutputItem(item);
     const staminaCost = manualGeneratorStaminaCost(item);
     const productionMultiplier = effectiveProductionMultiplier();
     const productionText = `×${productionMultiplier}：${staminaCost}驼铃 → ${outputItem?.name ?? "食品"}。`;
-    els.pieceDetailText.textContent = productionText + generatorUpgradeDetail(item);
+    els.pieceDetailText.textContent = productionText + generatorUpgradeDetail(item, next);
   } else if (item.type === "auto_generator") {
     const generatorState = getGeneratorState(item.id, boardGeneratorStateKey(state.selectedIndex));
     const cooldownSeconds = Math.max(0, Math.ceil((generatorState.cooldownEnd - Date.now()) / 1000));
@@ -8701,7 +8835,7 @@ function openSelectedPieceDetail() {
       : neighborEmptyIndices(state.selectedIndex).length > 0
         ? `余量 ${generatorState.remainingOutputs}/${batchSize} · 自动出料。`
         : `余量 ${generatorState.remainingOutputs}/${batchSize} · 周围需空格。`;
-    els.pieceDetailText.textContent = productionText + outputChanceText + generatorUpgradeDetail(item);
+    els.pieceDetailText.textContent = productionText + outputChanceText + generatorUpgradeDetail(item, next);
   } else {
     els.pieceDetailText.textContent = codex?.shortText ?? item.modernName ?? "这枚棋子还没有配置详情。";
   }
@@ -8918,7 +9052,7 @@ function claimWeeklyCheckin() {
 }
 
 function isCaravanRenownOrderCandidate(order) {
-  if (!order || order.oneTime || order.generatorMasteryCategory) return false;
+  if (!order || order.oneTime || order.generatorMasteryCategory || order.stockOnly) return false;
   if (["guide", "repairMain"].includes(order.orderTier)) return false;
   if (order.id === nextStoryOrderId()) return false;
   return calculatedOrderCoinReward(order) >= CARAVAN_RENOWN_MIN_COINS;
@@ -9107,13 +9241,13 @@ function renderCaravanRenownEntry() {
   const visible = caravanRenownIsActive();
   els.renownEventBtn.hidden = !visible;
   if (!visible || !event) return;
-  const complete = caravanRenownIsComplete(event);
-  els.renownEventBtn.classList.toggle("is-complete", complete && !event.claimed);
-  els.renownEventBadge.textContent = event.claimed ? "已领" : `${event.progress}/${event.target}`;
+  const canClaim = caravanRenownIsComplete(event) && !event.claimed;
+  els.renownEventBtn.classList.toggle("is-complete", canClaim);
+  els.renownEventBadge.textContent = event.claimed ? "已领" : canClaim ? "领取" : `${event.progress}/${event.target}`;
   const label = event.claimed
     ? "名扬丝路，商队馈礼已领取"
-    : complete
-      ? "名扬丝路，商队馈礼待领取"
+    : canClaim
+      ? "名扬丝路，领取商队馈礼"
       : `名扬丝路，已收集${event.progress}/${event.target}枚商旅荐印`;
   els.renownEventBtn.setAttribute("aria-label", label);
   els.renownEventBtn.title = label;
@@ -10126,11 +10260,45 @@ function generatorUpgradeSummary(item) {
   return `升Lv${status.targetLevel} · 同级${sameLevelCount}/2`;
 }
 
-function generatorUpgradeDetail(item) {
+// Read the actual recipe and gate. A hint must never unlock a recipe or seat a guest.
+function masteryDiscovery(item) {
+  if (!item?.masteryOrderId || state.visibleOrders.includes(item.masteryOrderId)) return null;
+  const status = generatorUpgradeStatus(item);
+  if (!status.requiresMasteryOrder || status.masteryComplete || status.rewardClaimed
+    || status.lineOrders < status.requiredLineOrders) return null;
+  const rewardId = generatorProgressRewardId(item.generatorType, status.targetLevel);
+  if (state.pendingGeneratorProgressGifts?.some(gift => gift.rewardId === rewardId)) return null;
+  const owned = [...state.board, ...state.bag];
+  if (owned.includes(item.mergeTo) || owned.filter(id => id === item.id).length >= 2) return null;
+  const order = getOrder(item.masteryOrderId);
+  if (!order || !orderUnlockConditionMet(order.unlock)) return null;
+  const goal = byId.get(order.demand[0]?.itemId);
+  const known = Number(state.unlockedFoodLevels[item.foodLineId]) || 0;
+  if (!goal || goal.line !== item.foodLineId || known >= goal.level) return null;
+  const next = foodItemsForLine(goal.line).find(food => food.level === known + 1);
+  return next ? { next, goal } : null;
+}
+
+function masterySandTarget({ next, goal }) {
+  const visible = state.revealedCells.filter(isBoardCellRevealed);
+  const source = visible.find(i => byId.get(lockedCellItemId(i))?.mergeTo === next.id);
+  if (source != null) {
+    const id = lockedCellItemId(source);
+    const reserved = mergeDemandReservations().get(id) ?? 0;
+    if (!reserved || effectiveBoardItemCount(id) > reserved) return source;
+  }
+  // A visible example of the next dish can also help, provided merging
+  // against it won't overshoot the mastery recipe.
+  if (next.level < goal.level) return visible.find(i => lockedCellItemId(i) === next.id) ?? null;
+  return null;
+}
+
+function generatorUpgradeDetail(item, next) {
   if (!item) return "从行囊领取对应生成器。";
   const status = generatorUpgradeStatus(item);
   const cap = state.economyConfig.orderPricing.availability.maxDemandLevelByGeneratorLevel[item.level] ?? 8;
   if (status.maxLevel) return `已达 Lv6，订单最高 Lv${cap}。`;
+  if (next) return `\nLv${item.level}×2 → Lv${status.targetLevel} · 尚需精通单`;
   const sameLevelCount = [...state.board, ...state.bag].filter(itemId => itemId === item.id).length;
   const progress = status.rewardClaimed
     ? `器具奖励已领取 · 同级 ${sameLevelCount}/2。`
@@ -10945,6 +11113,8 @@ function orderProgressConditionsMet(order) {
 }
 
 function dairyIntroductionAllows(order, introducingMilk = false) {
+  // Scripted meals already have their own moment. Do not add four milk lessons as a second gate.
+  if (order.storyMeal) return true;
   if (!order.requiredGeneratorCategories?.includes("dairy") || (state.generatorLineOrderCounts.dairy ?? 0) >= 4) return true;
   // Only the inventory-aware lesson selector may invite a new milk guest.
   // Random refills must not book the same six servings a second time.
@@ -11022,12 +11192,24 @@ function missingVisibleOrderBandId(bands) {
   )))?.id ?? null;
 }
 
+function repairConditions(milestone) {
+  const conditions = milestone.conditions;
+  if (!conditions?.completedOrderIds) return conditions;
+  // A pre-update repair already in progress keeps its entry, without fabricating an order receipt.
+  const progress = state.repairProgress?.[milestone.id];
+  if (state.activeRepairId === milestone.id || state.renovationChoices[milestone.id]
+    || progress?.completedParts?.length || progress?.prepaidRemaining > 0) {
+    return { ...conditions, completedOrderIds: undefined };
+  }
+  return conditions;
+}
+
 function nextStoryOrderId() {
   // Finding the next order needs configuration only, not every repair's UI
   // labels, reward text and generator preparation hints.
   const milestone = state.progressionConfig.milestones.find(entry => !state.renovationChoices[entry.id]);
   if (!milestone || milestoneInnLevel(milestone) > state.innLevel) return null;
-  return (milestone.conditions?.completedOrderIds ?? []).find(
+  return (repairConditions(milestone)?.completedOrderIds ?? []).find(
     (orderId) => !state.completedOrderIds.includes(orderId),
   ) ?? null;
 }
@@ -11036,8 +11218,21 @@ function normalizeOrderArrivalSupport(value, completedOrders) {
   const current = Math.max(0, Math.floor(Number(completedOrders) || 0));
   const saved = value?.schemaVersion === 1 ? value : {};
   const validCount = (count) => Number.isSafeInteger(count) && count >= 0 && count <= current;
+  const surplus = saved.surplus;
+  const items = {};
+  for (const { itemId } of state.ordersConfig.arrivalPolicy?.surplus ?? []) {
+    // Older saves tracked just the milk bowls. Never inherit their age for a different dish.
+    const previous = surplus?.items?.[itemId] ?? (itemId === "dairy_08_fo_rumi" ? surplus : null);
+    const stock = Number.isSafeInteger(previous?.stock) && previous.stock > 0 && previous.stock <= 63
+      ? previous.stock : 0;
+    items[itemId] = { stock, since: stock && validCount(previous?.since) ? previous.since : null };
+  }
   return {
     schemaVersion: 1,
+    surplus: {
+      items,
+      lastRepair: typeof surplus?.lastRepair === "string" ? surplus.lastRepair : null,
+    },
     lastCompletedOrders: validCount(saved.lastCompletedOrders) ? saved.lastCompletedOrders : current,
     shortDrought: validCount(saved.shortDrought) ? saved.shortDrought : 0,
     lastProtectedOrder: validCount(saved.lastProtectedOrder) ? saved.lastProtectedOrder : null,
@@ -11053,6 +11248,18 @@ function observeOrderArrivalOwnership() {
     if (state.orderArrivalSupport.acquiredAtOrders[category] === undefined
       && highestOwnedGeneratorLevel(category) > 0) {
       state.orderArrivalSupport.acquiredAtOrders[category] = state.completedOrders ?? 0;
+    }
+  }
+  for (const rule of state.ordersConfig.arrivalPolicy?.surplus ?? []) {
+    const saved = state.orderArrivalSupport.surplus.items[rule.itemId];
+    const stock = effectiveBoardItemCount(rule.itemId);
+    // Each dish ages independently, and only while on the playable board.
+    if (stock < rule.minOnBoard) saved.since = null;
+    else if (saved.since === null || stock < saved.stock) saved.since = state.completedOrders;
+    saved.stock = stock;
+    // Never turn a sale, split or move to storage into a 128-unit obligation.
+    if (!stock && state.visibleOrders.some(id => rule.orderIds.includes(id))) {
+      state.visibleOrders = state.visibleOrders.filter(id => !rule.orderIds.includes(id));
     }
   }
 }
@@ -11177,6 +11384,28 @@ function createOrderArrivalSupportEvent({ allowArrivals = true } = {}) {
       saved.lastProtectedOrder = current;
       return order;
     },
+    pickSurplus() {
+      if (!delivery || served) return null;
+      const inventory = saved.surplus.items;
+      const due = (state.ordersConfig.arrivalPolicy?.surplus ?? []).filter(rule => {
+        const { stock, since } = inventory[rule.itemId];
+        return since !== null && stock >= rule.minOnBoard && current - since >= rule.heldOrders;
+      });
+      if (!due.length) return null;
+      const guests = visible();
+      if (guests.some(guest => guest.stockOnly || guest.storyMeal)) return null;
+      const repair = state.progressionConfig.milestones.find(entry => !state.renovationChoices[entry.id]);
+      if (repair && saved.surplus.lastRepair === repair.id) return null;
+      // One shared seat per repair. Offer the longest-held eligible dish first.
+      due.sort((a, b) => inventory[a.itemId].since - inventory[b.itemId].since);
+      const order = due.flatMap(rule => rule.orderIds).map(getOrder).find(candidate => candidate?.stockOnly
+        && !guests.some(guest => guest.npcId === candidate.npcId)
+        && isOrderEligible(candidate, { ignoreWeight: true }));
+      if (!order) return null;
+      saved.surplus.lastRepair = repair?.id ?? null;
+      served = true;
+      return order;
+    },
     finish() {
       if (delivery) saved.shortDrought = hasShort() ? 0 : saved.shortDrought + 1;
       saved.lastCompletedOrders = current;
@@ -11188,12 +11417,7 @@ function syncStoryOrderAvailability(orderId = nextStoryOrderId()) {
   if (!orderId || state.visibleOrders.includes(orderId)) return false;
   const order = getOrder(orderId);
   if (!order) return false;
-  // Leave the first milk servings for their own lessons. Choose once, before
-  // the guest sits down, so a merge, refill or reload cannot change the bill.
-  const useBread = order.milkFreeRecipe && (!dairyIntroductionAllows(order) || !canSupplyDairy(order));
-  const request = useBread ? { ...order, ...order.milkFreeRecipe } : order;
-  if (!isOrderEligible(request, { ignoreWeight: true })) return false;
-  if (useBread) state.storyFlags[`milkFree:${orderId}`] = true;
+  if (!isOrderEligible(order, { ignoreWeight: true })) return false;
   state.visibleOrders.unshift(orderId);
   return true;
 }
@@ -11254,7 +11478,7 @@ function syncVisibleOrders({ allowArrivals = true } = {}) {
   const bands = state.economyConfig?.orderPricing?.bands ?? [];
   while (state.visibleOrders.length < targetVisible) {
     const bandId = missingVisibleOrderBandId(bands);
-    const next = support.pick() ?? pickOrder(bandId) ?? pickOrder();
+    const next = support.pick() ?? pickOrder(bandId, support) ?? pickOrder(null, support);
     if (!next) break;
     state.visibleOrders.push(next.id);
   }
@@ -11272,6 +11496,7 @@ function syncDemoOrder() {
 
 function getOrder(orderId) {
   const order = state.ordersConfig.orders.find((entry) => entry.id === orderId);
+  // Preserve the alternate tray for a monk already seated in older saves.
   return order?.milkFreeRecipe && state.storyFlags?.[`milkFree:${orderId}`]
     ? { ...order, ...order.milkFreeRecipe } : order;
 }
@@ -11359,11 +11584,14 @@ function progressedOrderCandidates(candidates) {
   return grown;
 }
 
-function pickOrder(bandId = null) {
+function pickOrder(bandId = null, support = null) {
   const safety = state.ordersConfig.generationPolicy?.unlockSafety ?? {};
   const highLevel = Number(safety.highItemLevelThreshold) || 5;
   const highLimit = Number(safety.maxSimultaneousOrdersAtOrAboveItemLevel) || 1;
-  const isHighOrder = (order) => order?.demand.some((demand) => Number(byId.get(demand.itemId)?.level) >= highLevel);
+  // A stock-only tray is always ready and withdraws if the last portion
+  // leaves the board. It must not occupy the high-effort production slot.
+  const isHighOrder = (order) => !order?.stockOnly
+    && order?.demand.some((demand) => Number(byId.get(demand.itemId)?.level) >= highLevel);
   const highCount = state.visibleOrders.filter((id) => isHighOrder(getOrder(id))).length;
   const mainOrder = getOrder(nextStoryOrderId());
   const reservedForMain = isHighOrder(mainOrder);
@@ -11381,6 +11609,11 @@ function pickOrder(bandId = null) {
   const allCandidates = state.ordersConfig.orders.filter((order) => isOrderEligible(order)
     && (highCount < highLimit || !isHighOrder(order))
     && (!reservedForMain || !isHighOrder(order) || order.id === mainOrder?.id || preparesMainGenerator(order)));
+  // Use a natural vacancy after discovery, introductions and fallback meals.
+  if (support && !mainOrder && !allCandidates.some(order => order.generatorMasteryCategory)) {
+    const stocked = support.pickSurplus();
+    if (stocked) return stocked;
+  }
   const progressed = progressedOrderCandidates(allCandidates);
   const bandCandidates = progressed.filter((order) => orderMatchesBand(order, bandId));
   // When rotation removes the only high-paying tray, fill from the closest
@@ -11642,7 +11875,7 @@ function getMilestoneViews() {
 }
 
 function milestoneView(milestone) {
-  const checks = getMilestoneChecks(milestone.conditions);
+  const checks = getMilestoneChecks(repairConditions(milestone));
   const done = checks.every((check) => check.done);
   const percent = Math.round((checks.reduce((sum, check) => sum + check.ratio, 0) / checks.length) * 100);
   return {
@@ -11708,7 +11941,7 @@ function getMilestoneChecks(conditions) {
   if (conditions.completedOrderIds) {
     conditions.completedOrderIds.forEach((orderId) => {
       const order = getOrder(orderId);
-      const label = order ? `完成「${order.npcName}」压轴订单` : `完成订单 ${orderId}`;
+      const label = order ? `完成「${order.storyMeal ?? order.npcName}」订单` : `完成订单 ${orderId}`;
       checks.push({
         done: state.completedOrderIds.includes(orderId),
         ratio: state.completedOrderIds.includes(orderId) ? 1 : 0,

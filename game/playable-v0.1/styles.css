@@ -8091,6 +8091,30 @@ button.bag-slot:focus-visible {
   font-weight: 800;
 }
 
+#pieceDetailText {
+  white-space: pre-line;
+}
+
+#pieceDiscovery:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+  border-top: 1px solid rgba(148, 91, 37, 0.25);
+  width: 100%;
+  padding-top: 8px;
+  font-size: 14px;
+  color: #73401f;
+  font-weight: 700;
+}
+
+#pieceDiscovery img {
+  width: 40px;
+  height: 40px;
+  filter: drop-shadow(0 2px 2px rgba(57, 34, 18, 0.18));
+}
+
 .gift-box-item {
   filter: drop-shadow(0 7px 10px rgba(118, 51, 35, 0.28));
 }

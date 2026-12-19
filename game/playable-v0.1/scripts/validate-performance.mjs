@@ -83,7 +83,7 @@ const progression = {
   getMilestoneChecks() { checkedMilestones++; return [{ done: false, ratio: 0, label: 'pending', nextLabel: 'next' }]; },
   rewardText: () => 'reward',
 };
-load(progression, ['milestoneView', 'getMilestoneViews', 'nextRepairMilestone', 'nextStoryOrderId']);
+load(progression, ['milestoneView', 'getMilestoneViews', 'nextRepairMilestone', 'repairConditions', 'nextStoryOrderId']);
 assert.equal(progression.nextStoryOrderId(), 'third');
 assert.equal(checkedMilestones, 0, 'Finding a story order must not build repair presentation');
 assert.equal(progression.nextRepairMilestone().id, 'two');

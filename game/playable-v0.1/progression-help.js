@@ -1,4 +1,18 @@
 function orderGateDescription(order) {
+  if (order?.storyMeal && !state.visibleOrders.includes(order.id)) {
+    const caps = state.economyConfig.orderPricing.availability.maxDemandLevelByGeneratorLevel;
+    for (const demand of order.demand) {
+      const food = byId.get(demand.itemId);
+      const category = state.generatorConfig.categories.find(entry => entry.foodLineId === food.line);
+      const level = highestOwnedGeneratorLevel(category.id);
+      const name = category.displayName.replace(/食盒$/, "");
+      if (!level) return `先开启${name}`;
+      if (food.level > caps[level]) {
+        const required = Object.keys(caps).find(key => caps[key] >= food.level);
+        return `${name}升到 ${required} 级解锁此单`;
+      }
+    }
+  }
   if (order?.requiredGeneratorCategories?.includes("dairy") && !dairyIntroductionAllows(order)) {
     if (!ownsGeneratorCategory("dairy")) return "先开启奶房";
     return `先交奶食订单 ${state.generatorLineOrderCounts.dairy ?? 0}/4`;
@@ -35,6 +49,7 @@ function weeklyRewardForDay(index) {
 
 function syncMilkIntroductionOrder() {
   if (!ownsGeneratorCategory("dairy")) return false;
+  if (state.visibleOrders.some(id => getOrder(id)?.storyMeal)) return false;
   if ((state.generatorLineOrderCounts.dairy ?? 0) >= 4) {
     // Bridge the first milk lessons into regular service while keeping waiting
     // guests. Only the first inn stage needs this supply-aware short order.

@@ -45,6 +45,7 @@ function syncRegularCustomerGifts() {
   if (!pack) return current !== null;
   const servedGuests = new Set(state.completedOrderIds.map(id => getOrder(id)?.npcId).filter(Boolean));
   const candidates = state.visibleOrders.map(getOrder).filter(order => order
+    && !order.stockOnly
     && !departingGuests.has(order.id)
     && !hasWaitingGeneratorGift(order.id)
     && servedGuests.has(order.npcId) && orderDemandLinesUnlocked(order));
@@ -146,29 +147,45 @@ function queueGuestDeparture(orderId, position, afterGift = false) {
 }
 
 function surfaceAffordableOrder(entries) {
-  if (state.innLevel !== 2 || state.stamina > 10 || entries.length < 3 || entries[0].ready) return;
-  // Only move a guest into view if neither of the first two can be served.
-  // Check available mill outputs against both energy and free space. A
-  // pair of flatbreads can fit in two spaces at ×2. Never count future milk.
-  const mill = state.board.find((id, index) => byId.get(id)?.generatorType === "mill"
-    && byId.get(id).type === "manual_generator" && !isBoardCellLocked(index));
-  const unitCost = byId.get(mill)?.generator?.staminaCost;
+  if (state.innLevel < 2 || state.stamina > 12 || entries.length < 3 || entries[0].ready) return;
   const multipliers = availableProductionMultipliers();
+  // Keep the early ten-bell window. At ×4, include the last three taps.
+  if (state.stamina > 10 && !multipliers.includes(4)) return;
+  // Plan only with visible stock and placed manual producers. Use one
+  // multiplier per line and enough space for all their outputs to coexist.
+  const rates = new Map();
+  state.board.forEach((id, i) => {
+    const item = byId.get(id);
+    if (item?.type !== "manual_generator" || isBoardCellLocked(i)) return;
+    rates.set(item.foodLineId, item.generator.staminaCost);
+  });
   const spare = emptyCellCount();
   const index = entries.findIndex(({ orderId }) => {
     const order = getOrder(orderId);
-    if (!order.demand.every(d => ["hubing", "dairy"].includes(byId.get(d.itemId)?.line))) return false;
-    if (missingFoodUnits(order, "dairy")) return false;
-    return multipliers.some(multiplier => {
-      const outputLevel = productionOutputLevel(multiplier);
-      const taps = missingFoodUnits(order, "hubing", { outputLevel });
-      return !taps || (mill && taps <= spare && taps * multiplier * unitCost <= state.stamina);
-    });
+    let energy = 0;
+    let cells = 0;
+    for (const line of new Set(order.demand.map(d => byId.get(d.itemId)?.line))) {
+      if (!line) return false;
+      const units = missingFoodUnits(order, line);
+      if (!units) continue;
+      if (!rates.has(line)) return false;
+      energy += units * rates.get(line);
+      if (energy > state.stamina) return false;
+      let outputs = units;
+      for (const multiplier of multipliers) {
+        if (multiplier === 1) continue;
+        const taps = missingFoodUnits(order, line, { outputLevel: productionOutputLevel(multiplier) });
+        if (taps * multiplier === units) outputs = Math.min(outputs, taps);
+      }
+      cells += outputs;
+      if (cells > spare) return false;
+    }
+    return true;
   });
   if (index > 1) entries.splice(1, 0, ...entries.splice(index, 1));
 }
 
-function orderPresentationEntries() {
+function orderPresentationEntries(browsingOrder = null) {
   const pending = servedRegularCustomerGift();
   const waiting = new Map();
   for (const gift of state.pendingGeneratorProgressGifts ?? []) {
@@ -179,7 +196,12 @@ function orderPresentationEntries() {
     .filter(orderId => !waiting.has(orderId) && !departingGuests.has(orderId))
     .map((orderId, index) => ({ orderId, index, ready: canCompleteOrder(getOrder(orderId)) }))
     .sort((a, b) => Number(b.ready) - Number(a.ready) || a.index - b.index);
-  surfaceAffordableOrder(entries);
+  if (browsingOrder?.length) {
+    const rank = new Map(browsingOrder.map((id, i) => [id, i]));
+    entries.sort((a, b) => (rank.get(a.orderId) ?? Infinity) - (rank.get(b.orderId) ?? Infinity));
+  } else if (!waiting.size && !departingGuests.size) {
+    surfaceAffordableOrder(entries);
+  }
   const guests = [...departingGuests.values()].map(departure => ({ ...departure, departure, served: true }));
   for (const guest of waiting.values()) guests.push({ ...guest, served: true });
   guests.sort((a, b) => a.position - b.position).forEach(guest => {
