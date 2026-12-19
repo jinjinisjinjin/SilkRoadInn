@@ -11303,7 +11303,7 @@ function observeOrderArrivalOwnership() {
   }
 }
 
-function missingFoodUnits(order, line, { includeBag = false, outputLevel = 1 } = {}) {
+function missingFoodUnits(order, line, { includeBag = false, includeRevealed = false, outputLevel = 1 } = {}) {
   const stock = new Map();
   const add = id => {
     const item = byId.get(id);
@@ -11313,6 +11313,16 @@ function missingFoodUnits(order, line, { includeBag = false, outputLevel = 1 } =
     if (id && !isBoardCellLocked(index)) add(id);
   });
   if (includeBag) state.bag.forEach(add);
+  // One revealed tile can supply only the stationary half of a merge.
+  // Never count it as a serving or combine two locked tiles together.
+  const sand = includeRevealed ? new Map() : null;
+  if (sand) {
+    for (const i of state.revealedCells) {
+      if (!isBoardCellRevealed(i)) continue;
+      const item = byId.get(lockedCellItemId(i));
+      if (item?.line === line && !item.type) sand.set(item.level, (sand.get(item.level) ?? 0) + 1);
+    }
+  }
   // Reserve lower demands first. Existing higher food cannot be split, and
   // future timed milk output is not treated as a currently usable target.
   const wanted = order.demand.filter((demand) => byId.get(demand.itemId)?.line === line)
@@ -11324,7 +11334,10 @@ function missingFoodUnits(order, line, { includeBag = false, outputLevel = 1 } =
     const missing = quantity - exact;
     if (!missing || level === outputLevel) return missing;
     if (level < outputLevel) return Infinity;
-    return take(level - 1, 2 * missing);
+    const revealed = sand?.get(level - 1) ?? 0;
+    const usable = Math.min(missing, revealed);
+    if (usable) sand.set(level - 1, revealed - usable);
+    return take(level - 1, 2 * missing - usable);
   };
   return wanted.reduce((sum, demand) => sum + take(demand.level, demand.quantity), 0);
 }
@@ -11333,11 +11346,103 @@ function canSupplyDairy(order) {
   return missingFoodUnits(order, "dairy", { includeBag: true }) === 0;
 }
 
+function boardProductionCapacity(multipliers = availableProductionMultipliers()) {
+  const rates = new Map();
+  state.board.forEach((id, i) => {
+    const item = byId.get(id);
+    if (item?.type !== "manual_generator" || isBoardCellLocked(i)) return;
+    rates.set(item.foodLineId, item.generator.staminaCost);
+  });
+  return { rates, multipliers, spare: emptyCellCount() };
+}
+
+// Use one multiplier per line and enough space for all its outputs to coexist.
+// Low-energy display and the cooldown fallback must agree on what is playable.
+function boardOrderStamina(order, { rates, multipliers, spare }) {
+  let energy = 0;
+  let cells = 0;
+  for (const line of new Set(order.demand.map(d => byId.get(d.itemId)?.line))) {
+    if (!line) return Infinity;
+    const units = missingFoodUnits(order, line);
+    if (!units) continue;
+    if (!rates.has(line)) return Infinity;
+    energy += units * rates.get(line);
+    if (energy > state.stamina) return Infinity;
+    let outputs = units;
+    for (const multiplier of multipliers) {
+      if (multiplier === 1) continue;
+      const taps = missingFoodUnits(order, line, { outputLevel: productionOutputLevel(multiplier) });
+      if (taps * multiplier === units) outputs = Math.min(outputs, taps);
+    }
+    cells += outputs;
+    if (cells > spare) return Infinity;
+  }
+  return energy;
+}
+
+function dairyCooldownOrder(guests) {
+  if (guests.length !== 2 || !(state.stamina >= 4) || !state.generatorStates) return null;
+  const horizon = 30 * 60 * 1000;
+  const until = Date.now() + horizon;
+  let rooms = 0;
+  for (const [i, id] of state.board.entries()) {
+    const item = byId.get(id);
+    if (item?.generatorType !== "dairy" || item.type !== "auto_generator" || isBoardCellLocked(i)) continue;
+    // Reading the existing batch is important: getGeneratorState can start a refill.
+    const batch = state.generatorStates[boardGeneratorStateKey(i)];
+    if (batch?.remainingOutputs !== 0 || !(batch.cooldownEnd > until)) return null;
+    rooms++;
+  }
+  if (rooms < 2) return null;
+  const capacity = boardProductionCapacity();
+  if (capacity.spare < 4) return null;
+  const budget = Math.min(state.staminaMax, state.stamina + Math.floor(horizon / staminaRecoveryIntervalMs()));
+  const waitingLines = new Set();
+  let blockedByMilk = 0;
+  for (const guest of guests) {
+    let energy = 0;
+    let needsMilk = false;
+    for (const line of new Set(guest.demand.map(d => byId.get(d.itemId).line))) {
+      waitingLines.add(line);
+      const missing = missingFoodUnits(guest, line, { includeBag: true, includeRevealed: true });
+      if (line === "dairy") needsMilk = missing > 0;
+      else energy += missing * (capacity.rates.get(line) ?? state.generatorConfig.economy.staminaCost);
+    }
+    if (needsMilk) blockedByMilk++;
+    else if (energy <= budget) return null;
+  }
+  // The all-milk case has its own recovery path, including on older saves.
+  if (blockedByMilk !== 1) return null;
+
+  const recent = (state.recentOrderIds ?? []).map(getOrder).filter(Boolean);
+  const avoid = new Set([...guests, ...recent].map(orderRecipeKey));
+  const target = Math.min(state.stamina, 8);
+  const choices = [];
+  for (const order of state.ordersConfig.orders) {
+    if (order.oneTime || order.stockOnly || order.generatorMasteryCategory || order.storyMeal
+      || order.discoveryAfterLineOrders || order.guideGeneratorCategory || avoid.has(orderRecipeKey(order))) continue;
+    const foods = order.demand.map(d => byId.get(d.itemId));
+    if (!foods.every(item => item && item.line !== "dairy" && capacity.rates.has(item.line)
+      && item.level <= 4 && item.level <= (state.unlockedFoodLevels[item.line] ?? 0))) continue;
+    if (!isOrderEligible(order)) continue;
+    const energy = boardOrderStamina(order, capacity);
+    if (energy < 4 || energy > 12) continue;
+    choices.push({ order, distance: Math.abs(energy - target),
+      overlaps: foods.some(item => waitingLines.has(item.line)),
+      sameGuest: guests.some(guest => guest.npcId === order.npcId) });
+  }
+  choices.sort((a, b) => Number(a.overlaps) - Number(b.overlaps)
+    || Number(a.sameGuest) - Number(b.sameGuest) || a.distance - b.distance
+    || a.order.id.localeCompare(b.order.id));
+  return choices[0]?.order ?? null;
+}
+
 function createOrderArrivalSupportEvent({ allowArrivals = true } = {}) {
   observeOrderArrivalOwnership();
   const saved = state.orderArrivalSupport;
   const current = state.completedOrders ?? 0;
   const delivery = allowArrivals && current > saved.lastCompletedOrders;
+  const canProtect = delivery && current - (saved.lastProtectedOrder ?? -Infinity) >= 4;
   let served = false;
   const visible = () => state.visibleOrders.map(getOrder).filter(Boolean);
   const count = (id) => effectiveBoardItemCount(id) + (state.bag ?? []).filter((itemId) => itemId === id).length;
@@ -11409,8 +11514,7 @@ function createOrderArrivalSupportEvent({ allowArrivals = true } = {}) {
       if (!allowArrivals || served) return null;
       const intro = pendingIntro();
       let pool = intro && (!force || (delivery && intro.age >= 2)) ? intro.pool : [];
-      if (!pool.length && delivery && saved.shortDrought + 1 >= 2
-        && current - (saved.lastProtectedOrder ?? -Infinity) >= 4 && !hasShort()) {
+      if (!pool.length && canProtect && saved.shortDrought + 1 >= 2 && !hasShort()) {
         pool = state.ordersConfig.orders.filter((order) => {
           if (!isOrderEligible(order)) return false;
           const cost = recipe(order);
@@ -11421,6 +11525,15 @@ function createOrderArrivalSupportEvent({ allowArrivals = true } = {}) {
       const order = weighted(state.innLevel === 2 ? progressedOrderCandidates(pool) : pool);
       served = true;
       saved.lastProtectedOrder = current;
+      return order;
+    },
+    pickDuringDairyCooldown() {
+      if (!canProtect || served || state.visibleOrders.length !== 2) return null;
+      const order = dairyCooldownOrder(visible());
+      if (order) {
+        saved.lastProtectedOrder = current;
+        served = true;
+      }
       return order;
     },
     pickSurplus() {
@@ -11526,6 +11639,10 @@ function syncVisibleOrders({ allowArrivals = true } = {}) {
     if (extra) state.visibleOrders.push(extra.id);
   }
   support.rescueMilkQueue();
+  if (state.visibleOrders.length < maxVisible) {
+    const extra = support.pickDuringDairyCooldown();
+    if (extra) state.visibleOrders.splice(state.visibleOrders[0] === storyOrderId ? 1 : 0, 0, extra.id);
+  }
   support.finish();
 }
 
@@ -11555,8 +11672,12 @@ function recordRecentOrder(orderId) {
   state.recentOrderIds = [...(state.recentOrderIds ?? []), orderId].slice(-8);
 }
 
+function orderRecipeKey(order) {
+  return order.demand.map(d => `${d.itemId}:${d.quantity}`).sort().join("|");
+}
+
 function progressedOrderCandidates(candidates) {
-  const recipe = order => order.demand.map(d => `${d.itemId}:${d.quantity}`).sort().join("|");
+  const recipe = orderRecipeKey;
   if (state.innLevel === 2) {
     // At the first dairy stop a single expensive recipe can fill an entire
     // price band. Rotate trays before choosing a band, even across guests.

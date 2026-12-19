@@ -151,37 +151,8 @@ function surfaceAffordableOrder(entries) {
   const multipliers = availableProductionMultipliers();
   // Keep the early ten-bell window. At ×4, include the last three taps.
   if (state.stamina > 10 && !multipliers.includes(4)) return;
-  // Plan only with visible stock and placed manual producers. Use one
-  // multiplier per line and enough space for all their outputs to coexist.
-  const rates = new Map();
-  state.board.forEach((id, i) => {
-    const item = byId.get(id);
-    if (item?.type !== "manual_generator" || isBoardCellLocked(i)) return;
-    rates.set(item.foodLineId, item.generator.staminaCost);
-  });
-  const spare = emptyCellCount();
-  const index = entries.findIndex(({ orderId }) => {
-    const order = getOrder(orderId);
-    let energy = 0;
-    let cells = 0;
-    for (const line of new Set(order.demand.map(d => byId.get(d.itemId)?.line))) {
-      if (!line) return false;
-      const units = missingFoodUnits(order, line);
-      if (!units) continue;
-      if (!rates.has(line)) return false;
-      energy += units * rates.get(line);
-      if (energy > state.stamina) return false;
-      let outputs = units;
-      for (const multiplier of multipliers) {
-        if (multiplier === 1) continue;
-        const taps = missingFoodUnits(order, line, { outputLevel: productionOutputLevel(multiplier) });
-        if (taps * multiplier === units) outputs = Math.min(outputs, taps);
-      }
-      cells += outputs;
-      if (cells > spare) return false;
-    }
-    return true;
-  });
+  const capacity = boardProductionCapacity(multipliers);
+  const index = entries.findIndex(({ orderId }) => Number.isFinite(boardOrderStamina(getOrder(orderId), capacity)));
   if (index > 1) entries.splice(1, 0, ...entries.splice(index, 1));
 }
 

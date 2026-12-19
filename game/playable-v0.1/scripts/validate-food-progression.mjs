@@ -40,7 +40,7 @@ function loadFunction(name) {
 for (const name of ["normalizeProductionMultiplier", "availableProductionMultipliers", "effectiveProductionMultiplier",
   "productionOutputLevel", "manualGeneratorStaminaCost", "maximumFoodLevelForLine", "rememberUnlockedFoodLevel",
   "rememberUnlockedFoodItem", "syncUnlockedFoodLevels", "orderDemandLinesUnlocked", "grantGiftPack",
-  "backfillGeneratorProgressionGifts", "repairPartCosts", "progressedOrderCandidates", "pickOrder"]) loadFunction(name);
+  "backfillGeneratorProgressionGifts", "repairPartCosts", "orderRecipeKey", "progressedOrderCandidates", "pickOrder"]) loadFunction(name);
 for (const [start, end] of [["const GIFT_PACKS =", "const LOCKED_CELL_ITEM_ROWS"],
   ["const GENERATOR_CATEGORY_UNLOCKS =", "const GENERATOR_ORDER_QA_VISIBLE_BY_STAGE"]]) {
   runInContext(source.slice(source.indexOf(start), source.indexOf(end)), sandbox);
