@@ -8156,7 +8156,7 @@ function bindIdleMergeHints() {
   let timer;
   let dairyTimer;
   let discoveryTimer;
-  const hintedLines = new Set();
+  const discoveryHints = new Map();
   let lastDairyHint = -Infinity;
   let preview;
   let animations = [];
@@ -8177,19 +8177,48 @@ function bindIdleMergeHints() {
     return selected?.type !== "splitter_tool" && selected?.type !== "upgrade_tool";
   }
   function suggestDiscovery(index, item) {
-    if (!canSuggest() || state.selectedIndex !== index || state.board[index] !== item.id) return;
-    const discovery = masteryDiscovery(item);
+    if (!canSuggest()) return;
+    const line = item.masteryOrderId ? item.foodLineId : item.line;
+    let discovery;
+    if (item.masteryOrderId) {
+      if (state.selectedIndex !== index || state.board[index] !== item.id) return;
+      discovery = masteryDiscovery(item);
+    } else {
+      // Follow the merge result, even if a bonus bubble took the selection.
+      if (state.board[index] === item.id
+        || (state.board[state.selectedIndex] !== item.mergeTo && state.board[state.pulseIndex] !== item.mergeTo)) return;
+      for (const id of state.board) {
+        const generator = byId.get(id);
+        if (!generator?.masteryOrderId || generator.foodLineId !== line) continue;
+        discovery = masteryDiscovery(generator);
+        if (discovery) break;
+      }
+    }
     if (!discovery) return;
-    const target = masterySandTarget(discovery);
-    const cell = target == null ? null : els.board.children[target];
-    if (!cell?.animate || !cell.classList.contains("locked-revealed")) return;
-    hintedLines.add(item.foodLineId);
+    const pair = masteryMergePair(discovery);
+    if (!pair) return;
+    const record = masteryHintRecord(discoveryHints.get(line), discovery, pair.prep);
+    if (!record) return;
+    // If the fresh result is interchangeable with a spare, keep the selection
+    // and clue together. Never repurpose the ready-to-serve highlight.
+    const selected = state.selectedIndex;
+    const preferSelected = !pair.prep && state.board[selected] === state.board[pair.source]
+      && !isBoardCellLocked(selected) && !els.board.children[selected]?.classList.contains("order-ready-item");
+    const source = els.board.children[preferSelected ? selected : pair.source];
+    const target = els.board.children[pair.target];
+    if (!source?.animate || !target?.animate || (!pair.prep && !target.classList.contains("locked-revealed"))) return;
+    // A quick follow-up tap during the fade-in shouldn't spend the hint.
+    discoveryTimer = setTimeout(() => discoveryHints.set(line, record), 340);
     clearTimeout(timer);
     clearTimeout(dairyTimer);
     const glow = "inset 0 0 0 2px #fff5b0, inset 0 0 14px #ffdc6a, 0 0 8px #ffce46";
-    animations = [cell.animate([
-      {}, { boxShadow: glow, offset: .38 }, { boxShadow: glow, offset: .62 }, {},
-    ], { id: "mastery-sand-hint", duration: 1550, easing: "ease-in-out" })];
+    // Lead with the movable piece, then light the matching sand. No hit box changes.
+    animations = [source, target].map((cell, i) => cell.animate([
+      {}, { boxShadow: glow, offset: .32 }, { boxShadow: glow, offset: .64 }, {},
+    ], {
+      id: pair.prep ? "mastery-prep-hint" : i ? "mastery-sand-hint" : "mastery-source-hint",
+      duration: 1300, delay: pair.prep ? 0 : i * 140, easing: "ease-in-out",
+    }));
   }
   function suggestDairy() {
     if (!canSuggest() || state.completedOrders - lastDairyHint < 3) return;
@@ -8243,15 +8272,16 @@ function bindIdleMergeHints() {
   function schedule(event) {
     cancel();
     if (!document.hidden && !reducedMotion.matches) {
-      // Capture the tap before the board handles it, then check the resulting
-      // selection after a burst of production. Never treat a drag as a tap.
-      const index = event?.type === "pointerup" && dragging && !dragging.moved
+      // Capture the ingredient before a drag or two-tap merge consumes it.
+      const index = event?.type === "pointerup" && dragging
         ? dragging.fromIndex
         : event?.type === "keydown" && ["Enter", " "].includes(event.key)
           ? getCellIndexFromEventTarget(event) : null;
-      const item = index == null ? null : byId.get(state.board[index]);
-      if (item?.masteryOrderId && !hintedLines.has(item.foodLineId)) {
-        discoveryTimer = setTimeout(() => suggestDiscovery(index, item), 380);
+      const source = index != null && isBoardCellRevealed(index) ? state.selectedIndex : index;
+      const item = source == null ? null : byId.get(state.board[source]);
+      const generatorTap = item?.masteryOrderId && source === index && !dragging?.moved;
+      if (generatorTap || (item?.mergeTo && !item.type && item.line)) {
+        discoveryTimer = setTimeout(() => suggestDiscovery(source, item), 380);
       }
       dairyTimer = setTimeout(suggestDairy, 2600);
       timer = setTimeout(suggest, 5000);
@@ -10276,21 +10306,30 @@ function masteryDiscovery(item) {
   const known = Number(state.unlockedFoodLevels[item.foodLineId]) || 0;
   if (!goal || goal.line !== item.foodLineId || known >= goal.level) return null;
   const next = foodItemsForLine(goal.line).find(food => food.level === known + 1);
-  return next ? { next, goal } : null;
+  return next ? { next, goal, lineOrders: status.lineOrders } : null;
 }
 
-function masterySandTarget({ next, goal }) {
-  const visible = state.revealedCells.filter(isBoardCellRevealed);
-  const source = visible.find(i => byId.get(lockedCellItemId(i))?.mergeTo === next.id);
-  if (source != null) {
-    const id = lockedCellItemId(source);
-    const reserved = mergeDemandReservations().get(id) ?? 0;
-    if (!reserved || effectiveBoardItemCount(id) > reserved) return source;
-  }
-  // A visible example of the next dish can also help, provided merging
-  // against it won't overshoot the mastery recipe.
-  if (next.level < goal.level) return visible.find(i => lockedCellItemId(i) === next.id) ?? null;
-  return null;
+function masteryMergePair({ next, goal }) {
+  const ingredient = byId.get(next.mergeFrom);
+  if (!ingredient || ingredient.mergeTo !== next.id || next.level > goal.level) return null;
+  const target = state.revealedCells.find(i => isBoardCellRevealed(i) && lockedCellItemId(i) === ingredient.id);
+  if (target == null) return null;
+  const needed = mergeDemandReservations();
+  const available = id => state.board.flatMap((itemId, i) => itemId === id && !isBoardCellLocked(i) ? [i] : []);
+  const copies = available(ingredient.id);
+  const reserved = needed.get(ingredient.id) ?? 0;
+  if (copies.length > reserved) return { source: copies[reserved], target, prep: false };
+  // Don't suggest preparing food that would still be owed to a customer.
+  if (copies.length < reserved || !ingredient.mergeFrom) return null;
+  const parts = available(ingredient.mergeFrom).slice(needed.get(ingredient.mergeFrom) ?? 0);
+  return parts.length >= 2 ? { source: parts[0], target: parts[1], prep: true } : null;
+}
+
+function masteryHintRecord(previous, { next, lineOrders }, prep) {
+  if (previous?.dish !== next.id) return { dish: next.id, prep, lineOrders, reminded: false };
+  if (previous.prep !== prep) return prep ? null : { ...previous, prep, lineOrders };
+  if (previous.reminded || lineOrders - previous.lineOrders < 10) return null;
+  return { ...previous, reminded: true };
 }
 
 function generatorUpgradeDetail(item, next) {

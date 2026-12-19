@@ -32,7 +32,7 @@ for (const name of ['repairPartCosts', 'normalizeRepairPartIndex', 'normalizeRep
   'getOrder', 'progressedOrderCandidates', 'pickOrder', 'emptyCellCount', 'countItem', 'canCompleteOrder',
   'availableProductionMultipliers', 'productionOutputLevel', 'boardGeneratorStateKey',
   'neighborEmptyIndices', 'blockedDairyMove', 'foodItemsForLine', 'mergeDemandReservations',
-  'generatorProgressRewardId', 'generatorUpgradeStatus', 'masteryDiscovery', 'masterySandTarget']) {
+  'generatorProgressRewardId', 'generatorUpgradeStatus', 'masteryDiscovery', 'masteryMergePair', 'masteryHintRecord']) {
   const start = source.indexOf(`function ${name}(`), end = source.indexOf('\n}\n', start);
   assert.ok(start >= 0 && end > start, name);
   runInContext(source.slice(start, end + 2), c);
@@ -816,23 +816,54 @@ for (const { id, foodLineId: line, masteryOrderId } of generators.categories) {
     assert.equal(i, 4, 'Never read covered sand');
     return discovery.next.mergeFrom;
   };
-  assert.equal(c.masterySandTarget(discovery), 4);
+  const pair = () => c.masteryMergePair(discovery);
+  assert.equal(pair(), null, 'No playable copy');
   assert.equal(JSON.stringify(c.state), before);
   assert.equal(randomCalls, rolls);
   assert.equal(c.isOrderEligible(mastery), false);
+  const ingredient = c.byId.get(discovery.next.mergeFrom);
+  const part = ingredient.mergeFrom;
+  c.state.board[1] = part;
+  assert.equal(pair(), null, 'One part alone cannot be merged');
+  c.state.board.push(part);
+  assert.deepEqual({ ...pair() }, { source: 1, target: 2, prep: true });
+  c.isBoardCellLocked = i => i === 2;
+  assert.equal(pair(), null, 'Both parts must be movable');
+  c.isBoardCellLocked = () => false;
+  c.state.board[1] = ingredient.id;
+  c.state.board.pop();
+  assert.deepEqual({ ...pair() }, { source: 1, target: 4, prep: false });
+  c.isBoardCellRevealed = () => false;
+  assert.equal(pair(), null);
+  c.isBoardCellRevealed = i => i === 4;
   c.lockedCellItemId = () => discovery.next.id;
-  assert.equal(c.masterySandTarget(discovery), 4);
+  assert.equal(pair(), null, 'Do not point at an example of the result');
   c.lockedCellItemId = () => discovery.goal.id;
-  assert.equal(c.masterySandTarget(discovery), null, 'Do not merge past mastery');
-  c.lockedCellItemId = () => item.id;
-  assert.equal(c.masterySandTarget(discovery), null);
+  assert.equal(pair(), null, 'Do not merge past mastery');
+  const prep = c.masteryHintRecord(null, discovery, true);
+  assert.equal(c.masteryHintRecord(prep, discovery, true), null);
+  const direct = c.masteryHintRecord(prep, discovery, false);
+  assert.ok(direct, 'Can follow preparation immediately');
+  assert.equal(c.masteryHintRecord(direct, discovery, true), null, 'No backward hints');
+  c.state.generatorLineOrderCounts[id] += 9;
+  assert.equal(c.masteryHintRecord(direct, hint(), false), null);
+  c.state.generatorLineOrderCounts[id]++;
+  const reminder = c.masteryHintRecord(direct, hint(), false);
+  assert.ok(reminder?.reminded);
+  const afterPrep = c.masteryHintRecord(c.masteryHintRecord(prep, hint(), true), hint(), false);
+  assert.ok(afterPrep?.reminded, 'Following up a prep hint does not reset the reminder');
+  c.state.generatorLineOrderCounts[id] += 10;
+  assert.equal(c.masteryHintRecord(reminder, hint(), false), null, 'One reminder only');
+  assert.equal(c.masteryHintRecord(afterPrep, hint(), false), null);
+  c.state.generatorLineOrderCounts[id] = 48;
   if (id === 'mill') {
     c.state.visibleOrders.push('order_014_musician_youhubing');
-    c.state.board[1] = discovery.next.mergeFrom;
     c.lockedCellItemId = () => discovery.next.mergeFrom;
-    assert.equal(c.masterySandTarget(discovery), null, 'The last bread is reserved');
-    c.state.board.push(discovery.next.mergeFrom);
-    assert.equal(c.masterySandTarget(discovery), 4, 'A spare bread can be used');
+    assert.equal(pair(), null, 'The last bread is reserved');
+    c.state.board.push(ingredient.id);
+    assert.deepEqual({ ...pair() }, { source: 2, target: 4, prep: false }, 'Use only the spare bread');
+    c.state.board = [item.id, part, part];
+    assert.equal(pair(), null, 'The next bread would still be reserved');
     c.state.visibleOrders.pop();
   }
   for (const [field, value] of [['bag', item.id], ['bag', item.mergeTo], ['visibleOrders', masteryOrderId],
@@ -844,10 +875,15 @@ for (const { id, foodLineId: line, masteryOrderId } of generators.categories) {
   }
   c.state.unlockedFoodLevels[line] = 5;
   assert.equal(hint().next.id, discovery.goal.id);
+  assert.ok(c.masteryHintRecord(reminder, hint(), false), 'New dish allows a new hint');
+  c.state.board = [item.id, discovery.next.id];
+  c.lockedCellItemId = () => discovery.next.id;
+  assert.deepEqual({ ...c.masteryMergePair(hint()) }, { source: 1, target: 4, prep: false });
+  assert.equal(randomCalls, rolls);
   assert.equal(c.isOrderEligible(mastery), false);
   c.state.unlockedFoodLevels[line] = 6;
   assert.equal(hint(), null);
   assert.equal(c.isOrderEligible(mastery), true);
   assert.equal(actualPick('goal')?.id, masteryOrderId, id + ' uses the normal order pool');
 }
-console.log('Mastery hints: six recipes, unlock thresholds, reserved food, no rerolls and natural availability passed.');
+console.log('Mastery hints: six recipes, playable pairs, reservations, one 10-order reminder, no rerolls and natural availability passed.');
