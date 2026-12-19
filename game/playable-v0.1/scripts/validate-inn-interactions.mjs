@@ -97,7 +97,7 @@ const milk = {
 milk.state.bag = [];
 milk.isBoardCellLocked = () => false;
 milk.nextStoryOrderId = () => null;
-load(milk, ['missingFoodUnits', 'canSupplyDairy', 'progressedOrderCandidates']);
+load(milk, ['missingFoodUnits', 'canSupplyDairy', 'orderRecipeKey', 'progressedOrderCandidates']);
 load(milk, ['syncMilkIntroductionOrder'], readFileSync(resolve(root, 'progression-help.js'), 'utf8'));
 assert.equal(milk.syncMilkIntroductionOrder(), true);
 assert.equal(milk.state.visibleOrders.length, 2); assert.ok(milk.state.visibleOrders.includes('old_guest'));

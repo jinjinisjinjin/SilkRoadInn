@@ -13,7 +13,7 @@ const c=createContext({Math:math,byId,isBoardCellLocked:()=>false,state:{ordersC
  board:[],bag:[],completedOrders:0,innLevel:2,recentOrderIds:[],visibleOrders:[],completedOrderIds:[]},
  highestOwnedGeneratorLevel:id=>levels[id]??0,nextStoryOrderId:()=>main,
  getOrder:id=>orders.orders.find(o=>o.id===id)});
-for(const name of ['normalizeRecentOrderIds','recordRecentOrder','progressedOrderCandidates','pickOrder','normalizeOrderArrivalSupport', 'observeOrderArrivalOwnership', 'missingFoodUnits', 'canSupplyDairy', 'createOrderArrivalSupportEvent', 'effectiveBoardItemCount', 'syncStoryOrderAvailability', 'syncVisibleOrders']){
+for(const name of ['normalizeRecentOrderIds','recordRecentOrder','orderRecipeKey', 'progressedOrderCandidates','pickOrder','normalizeOrderArrivalSupport', 'observeOrderArrivalOwnership', 'missingFoodUnits', 'canSupplyDairy', 'boardProductionCapacity', 'boardOrderStamina', 'dairyCooldownOrder', 'createOrderArrivalSupportEvent', 'effectiveBoardItemCount', 'syncStoryOrderAvailability', 'syncVisibleOrders']){
  const start=source.indexOf(`function ${name}(`),end=source.indexOf('\n}\n',start);
  assert.ok(start>=0&&end>start,`Missing ${name}`);runInContext(source.slice(start,end+2),c);
 }

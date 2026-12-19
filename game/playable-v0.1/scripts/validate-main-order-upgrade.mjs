@@ -20,7 +20,7 @@ const c = createContext({ Math: math, byId: new Map(), state: {
 for (const name of ['generatorItemId', 'buildConfiguredGeneratorItems', 'migrateLegacyGeneratorId', 'isGeneratorPiece',
   'highestOwnedGeneratorLevel', 'orderUnlockConditionMet', 'orderDemandLinesUnlocked', 'orderProgressConditionsMet',
   'dairyIntroductionAllows', 'isOrderEligible', 'orderItemCoinValue', 'calculatedOrderCoinReward',
-  'orderPricingBand', 'orderMatchesBand', 'getOrder', 'repairConditions', 'nextStoryOrderId', 'progressedOrderCandidates', 'pickOrder']) {
+  'orderPricingBand', 'orderMatchesBand', 'getOrder', 'repairConditions', 'nextStoryOrderId', 'orderRecipeKey', 'progressedOrderCandidates', 'pickOrder']) {
   const start = app.indexOf(`function ${name}(`), end = app.indexOf('\n}\n', start);
   assert.ok(start >= 0 && end > start, name); runInContext(app.slice(start, end + 2), c);
 }

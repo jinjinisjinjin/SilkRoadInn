@@ -28,9 +28,9 @@ for (const name of ['repairPartCosts', 'normalizeRepairPartIndex', 'normalizeRep
   'generatorItemId', 'buildConfiguredGeneratorItems', 'migrateLegacyGeneratorId', 'isGeneratorPiece',
   'highestOwnedGeneratorLevel', 'orderUnlockConditionMet', 'orderDemandLinesUnlocked', 'orderProgressConditionsMet',
   'dairyIntroductionAllows', 'isOrderEligible', 'orderItemCoinValue', 'calculatedOrderCoinReward', 'orderPricingBand',
-  'orderMatchesBand', 'rollVisibleOrderTarget', 'missingVisibleOrderBandId', 'repairConditions', 'nextStoryOrderId', 'normalizeOrderArrivalSupport', 'observeOrderArrivalOwnership', 'missingFoodUnits', 'canSupplyDairy', 'createOrderArrivalSupportEvent', 'effectiveBoardItemCount', 'syncStoryOrderAvailability', 'syncVisibleOrders',
-  'getOrder', 'progressedOrderCandidates', 'pickOrder', 'emptyCellCount', 'countItem', 'canCompleteOrder',
-  'availableProductionMultipliers', 'productionOutputLevel', 'boardGeneratorStateKey',
+  'orderMatchesBand', 'rollVisibleOrderTarget', 'missingVisibleOrderBandId', 'repairConditions', 'nextStoryOrderId', 'normalizeOrderArrivalSupport', 'observeOrderArrivalOwnership', 'missingFoodUnits', 'canSupplyDairy', 'boardProductionCapacity', 'boardOrderStamina', 'dairyCooldownOrder', 'createOrderArrivalSupportEvent', 'effectiveBoardItemCount', 'syncStoryOrderAvailability', 'syncVisibleOrders',
+  'getOrder', 'orderRecipeKey', 'progressedOrderCandidates', 'pickOrder', 'emptyCellCount', 'countItem', 'canCompleteOrder',
+  'staminaRecoveryIntervalMs', 'availableProductionMultipliers', 'productionOutputLevel', 'boardGeneratorStateKey',
   'neighborEmptyIndices', 'blockedDairyMove', 'foodItemsForLine', 'mergeDemandReservations',
   'generatorProgressRewardId', 'generatorUpgradeStatus', 'masteryDiscovery', 'masteryMergePair', 'masteryHintRecord']) {
   const start = source.indexOf(`function ${name}(`), end = source.indexOf('\n}\n', start);
@@ -887,3 +887,123 @@ for (const { id, foodLineId: line, masteryOrderId } of generators.categories) {
   assert.equal(actualPick('goal')?.id, masteryOrderId, id + ' uses the normal order pool');
 }
 console.log('Mastery hints: six recipes, playable pairs, reservations, one 10-order reminder, no rerolls and natural availability passed.');
+
+// After order 611, one guest still needed milk and the other needed 80 bells.
+// Exercise normal queue maintenance, not just the candidate selector.
+{
+  const now = 1798470049345;
+  const pending = ['order_exp_goal_005', 'order_exp_regular_046'];
+  const spare = 'order_exp_quick_014';
+  const milkRoom = i => c.state.generatorStates['board:' + i];
+  const room = () => ({ cooldownEnd: now + 3600000, remainingOutputs: 0 });
+  const main = c.nextStoryOrderId;
+  c.Date = { now: () => now };
+  c.STAMINA_RECOVERY_MINUTES = 2;
+  c.isBoardCellRevealed = i => i === 60;
+  c.lockedCellItemId = i => {
+    assert.equal(i, 60, 'Never inspect covered sand');
+    return milk(1);
+  };
+  const reset = () => {
+    prepareStock();
+    c.rollVisibleOrderTarget = () => 2;
+    Object.assign(c.state, {
+      innLevel: 10, completedOrders: 610, stamina: 13, staminaMax: 100,
+      orderArrivalSupport: c.normalizeOrderArrivalSupport({ schemaVersion: 1, lastProtectedOrder: 604 }, 610),
+      visibleOrders: [...pending], revealedCells: [], recentOrderIds: [],
+      board: ['gen_dairy_06', 'gen_dairy_02', 'gen_mill_06', 'gen_spice_06', 'gen_fruit_06',
+        'gen_meat_06', 'gen_drink_06', milk(4), milk(1), ...Array(12).fill(null)],
+      generatorStates: { 'board:0': room(), 'board:1': room() },
+      unlockedGeneratorCategories: generators.categories.map(cat => cat.id),
+      generatorLineOrderCounts: Object.fromEntries(generators.categories.map(cat => [cat.id, 80])),
+      unlockedFoodLevels: Object.fromEntries(generators.categories.map(cat => [cat.foodLineId, 6])),
+    });
+    c.observeOrderArrivalOwnership();
+  };
+  reset();
+  const stock = () => JSON.stringify([c.state.stamina, c.state.board, c.state.bag, c.state.generatorStates]);
+  const original = stock(), rolls = randomCalls;
+  c.syncVisibleOrders({ allowArrivals: false });
+  c.syncVisibleOrders();
+  assert.deepEqual(ids(), pending, 'Opening a save or rendering again does not grant an order');
+  advance(1);
+  assert.deepEqual(ids(), [spare, ...pending]);
+  assert.equal(c.boardOrderStamina(c.getOrder(spare), c.boardProductionCapacity()), 5);
+  assert.equal(c.state.orderArrivalSupport.lastProtectedOrder, 611);
+  for (let n = 0; n < 3; n++) {
+    c.state.orderArrivalSupport = c.normalizeOrderArrivalSupport(c.state.orderArrivalSupport, 611);
+    c.syncVisibleOrders({ allowArrivals: false });
+    assert.deepEqual(ids(), [spare, ...pending]);
+  }
+  assert.equal(stock(), original, 'No stock, batch or stamina changes');
+  assert.equal(randomCalls, rolls, 'Support never rerolls the normal draw');
+  deliver(spare);
+  assert.deepEqual(ids(), pending, 'No consecutive support');
+  reset();
+  c.nextStoryOrderId = () => pending[0];
+  advance(1);
+  assert.deepEqual(ids(), [pending[0], spare, pending[1]], 'Retain a leading story guest');
+  c.nextStoryOrderId = main;
+  reset();
+  c.state.orderArrivalSupport.lastProtectedOrder = 607;
+  advance(1);
+  assert.equal(ids().length, 3, 'Fourth delivery reopens the shared slot');
+  for (const [label, change] of [
+    ['one room', () => { c.state.board[1] = null; }],
+    ['room blocked but stocked', () => { milkRoom(0).remainingOutputs = 1; }],
+    ['unknown batch', () => { delete c.state.generatorStates['board:0']; }],
+    ['ready at 30 minutes', () => { milkRoom(1).cooldownEnd = now + 1800000; }],
+    ['energy sufficient at 30 minutes', () => { c.state.stamina = 65; }],
+    ['low energy', () => { c.state.stamina = 3; }],
+    ['stored milk food', () => { c.state.bag = [milk(2), milk(2)]; }],
+    ['three spaces', () => { c.state.board.length = 12; }],
+    ['third customer', () => { c.state.visibleOrders.push(spare); }],
+    ['recent support', () => { c.state.orderArrivalSupport.lastProtectedOrder = 608; }],
+    ['two-seat limit', () => { c.state.ordersConfig = { ...orders, maxVisibleOrders: 2 }; }],
+  ]) {
+    reset();
+    change();
+    const before = ids();
+    advance(1);
+    assert.deepEqual(ids(), before, label);
+  }
+  reset();
+  c.state.revealedCells = [59, 60];
+  const wanted = c.getOrder(pending[1]);
+  const milkNeeded = () => c.missingFoodUnits(wanted, 'dairy', { includeRevealed: true });
+  assert.equal(milkNeeded(), 2, 'One matching sand tile can replace one milk');
+  c.state.board[8] = null;
+  assert.equal(milkNeeded(), 3, 'Still need a movable half');
+  c.state.board[8] = milk(1);
+  c.state.board[9] = milk(2);
+  assert.equal(milkNeeded(), 0);
+  advance(1);
+  assert.deepEqual(ids(), pending, 'A revealed merge can finish the dairy portion');
+  const selectOnly = (o) => {
+    c.state.ordersConfig = { ...orders, orders: [...pending.map(id => orders.orders.find(x => x.id === id)), o] };
+    return c.dairyCooldownOrder(pending.map(c.getOrder))?.id;
+  };
+  reset();
+  const candidate = c.getOrder(spare);
+  c.state.stamina = 4;
+  assert.equal(selectOnly(candidate), undefined, 'Cannot spend five with four in hand');
+  c.state.board[9] = candidate.demand[0].itemId;
+  assert.equal(selectOnly(candidate), spare, 'Actual missing portions cost exactly four');
+  c.state.board[10] = candidate.demand[0].itemId;
+  assert.equal(selectOnly(candidate), undefined, 'Below minimum remaining cost');
+  reset();
+  c.state.recentOrderIds = [spare];
+  assert.equal(selectOnly(candidate), undefined, 'Do not repeat a recent recipe');
+  reset();
+  c.state.bag = [c.state.board[5]];
+  c.state.board[5] = null;
+  assert.equal(selectOnly(candidate), undefined, 'Stored producer cannot make a new meal');
+  reset();
+  for (const flag of ['oneTime', 'stockOnly', 'storyMeal', 'discoveryAfterLineOrders', 'guideGeneratorCategory', 'generatorMasteryCategory']) {
+    assert.equal(selectOnly({ ...candidate, [flag]: true }), undefined, flag);
+  }
+  const platter = { ...candidate, demand: [{ itemId: 'hubing_03_humabing', quantity: 3 }] };
+  assert.equal(selectOnly(platter), spare, 'Twelve bells allowed');
+  assert.equal(selectOnly({ ...platter, demand: [...platter.demand, candidate.demand[1]] }), undefined, 'Thirteen bells excluded');
+}
+console.log('Dairy cooldown: real delivery only, mixed blocked queue, affordable spare, stock and sand, spacing and reloads passed.');
