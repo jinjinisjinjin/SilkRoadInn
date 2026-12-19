@@ -5,6 +5,49 @@
     "minVisibleOrders": 2,
     "typicalVisibleOrders": 4,
     "preserveWaitingGuests": true,
+    "surplus": [
+      {
+        "itemId": "dairy_08_fo_rumi",
+        "orderIds": [
+          "order_temple_fo_rumi",
+          "order_monk_fo_rumi"
+        ],
+        "minOnBoard": 2,
+        "heldOrders": 10
+      },
+      {
+        "itemId": "fruit_08_xiyu_zhenguo_pan",
+        "orderIds": [
+          "order_stock_fruit"
+        ],
+        "minOnBoard": 1,
+        "heldOrders": 12
+      },
+      {
+        "itemId": "spice_08_silu_baiwei_xia",
+        "orderIds": [
+          "order_stock_spice"
+        ],
+        "minOnBoard": 1,
+        "heldOrders": 12
+      },
+      {
+        "itemId": "drink_08_silu_yanyin",
+        "orderIds": [
+          "order_stock_drink"
+        ],
+        "minOnBoard": 1,
+        "heldOrders": 12
+      },
+      {
+        "itemId": "meat_08_shangdui_zhiyangyan",
+        "orderIds": [
+          "order_stock_meat"
+        ],
+        "minOnBoard": 1,
+        "heldOrders": 12
+      }
+    ],
     "visibleCountWeights": {
       "2": 10,
       "3": 20,
@@ -16,17 +59,17 @@
   },
   "contentPlan": {
     "status": "order_pool_integrated",
-    "currentOrderCount": 174,
-    "targetOrderCount": 174,
+    "currentOrderCount": 181,
+    "targetOrderCount": 181,
     "countsByType": {
       "mixed": 76,
-      "rareCaravan": 37,
-      "repairMain": 5,
+      "rareCaravan": 43,
+      "repairMain": 6,
       "regular": 12,
       "quick": 36,
       "generatorGuide": 8
     },
-    "flowRule": "orders_are_not_chapter_gates",
+    "flowRule": "only_first_cake_rain_porridge_and_new_year_banquet_gate_repairs",
     "availabilityRule": "owned_generator_line_reachable_level_and_discovered_food",
     "progressionBands": [
       {
@@ -62,8 +105,8 @@
     ],
     "targetCountsByPriceBand": {
       "regular": 75,
-      "goal": 37,
-      "quick": 62
+      "goal": 43,
+      "quick": 63
     }
   },
   "slotPolicy": {
@@ -481,7 +524,7 @@
       },
       "weight": 18,
       "unlock": "available_when_producible",
-      "dialogue": "前厅坐稳了，再添一张炉饼，留一团麦面备下一炉。客人吃得安稳，后厨才值得好好收拾。",
+      "dialogue": "一张炉饼，再留一团麦面，我带回家烤。",
       "chapter": 1,
       "orderType": "repairMain",
       "contentSource": "handcrafted",
@@ -636,9 +679,9 @@
         "coins": 30,
         "codexExp": 4
       },
-      "weight": 0,
+      "weight": 8,
       "unlock": "available_when_producible",
-      "dialogue": "胡麻饼与乳糜各备一份。麦香和奶香能在一席相合，才算把流沙驿的第一卷食鉴写全。",
+      "dialogue": "一块胡麻饼，一碗乳糜，正好暖暖赶路的身子。",
       "milkFreeRecipe": {
         "demand": [
           { "itemId": "hubing_03_humabing", "quantity": 1 },
@@ -773,7 +816,7 @@
         "completeLv1": true,
         "firstClearBonusCoins": 320
       },
-      "weight": 0,
+      "weight": 3,
       "unlock": "available_when_producible",
       "dialogue": "层层羊肉与椒豉，足够让整支商队记住流沙驿。",
       "priceBand": "goal",
@@ -806,6 +849,156 @@
       ],
       "orderType": "quick",
       "orderTier": "quick"
+    },
+    {
+      "id": "order_temple_fo_rumi",
+      "npcId": "npc_temple_donor",
+      "npcName": "佛寺女施主",
+      "demand": [
+        {
+          "itemId": "dairy_08_fo_rumi",
+          "quantity": 1
+        }
+      ],
+      "reward": {
+        "coins": 160,
+        "codexExp": 6
+      },
+      "stockOnly": true,
+      "weight": 0,
+      "unlock": "available_when_producible",
+      "dialogue": "寺里刚敲过晨钟，劳烦盛一碗乳糜，我趁热送去。",
+      "priceBand": "goal",
+      "requiredGeneratorCategories": [
+        "dairy"
+      ],
+      "orderType": "rareCaravan",
+      "orderTier": "goal"
+    },
+    {
+      "id": "order_monk_fo_rumi",
+      "npcId": "npc_pilgrim_monk",
+      "npcName": "求法僧人",
+      "demand": [
+        {
+          "itemId": "dairy_08_fo_rumi",
+          "quantity": 1
+        }
+      ],
+      "reward": {
+        "coins": 160,
+        "codexExp": 6
+      },
+      "stockOnly": true,
+      "weight": 0,
+      "unlock": "available_when_producible",
+      "dialogue": "明日又要赶路了。临行前，还想吃一碗你家的乳糜。",
+      "priceBand": "goal",
+      "requiredGeneratorCategories": [
+        "dairy"
+      ],
+      "orderType": "rareCaravan",
+      "orderTier": "goal"
+    },
+    {
+      "id": "order_stock_fruit",
+      "npcId": "npc_changan_maid",
+      "npcName": "长安侍女",
+      "demand": [
+        {
+          "itemId": "fruit_08_xiyu_zhenguo_pan",
+          "quantity": 1
+        }
+      ],
+      "reward": {
+        "coins": 250,
+        "codexExp": 6
+      },
+      "stockOnly": true,
+      "weight": 0,
+      "unlock": "available_when_producible",
+      "dialogue": "姑娘们都想尝尝西域的果子，给我装一盘带走吧。",
+      "priceBand": "goal",
+      "requiredGeneratorCategories": [
+        "fruit"
+      ],
+      "orderType": "rareCaravan",
+      "orderTier": "goal"
+    },
+    {
+      "id": "order_stock_spice",
+      "npcId": "npc_sogdian_merchant",
+      "npcName": "粟特胡商",
+      "demand": [
+        {
+          "itemId": "spice_08_silu_baiwei_xia",
+          "quantity": 1
+        }
+      ],
+      "reward": {
+        "coins": 270,
+        "codexExp": 6
+      },
+      "stockOnly": true,
+      "weight": 0,
+      "unlock": "available_when_producible",
+      "dialogue": "这一匣香料，够我一路从沙州用到长安了。",
+      "priceBand": "goal",
+      "requiredGeneratorCategories": [
+        "spice"
+      ],
+      "orderType": "rareCaravan",
+      "orderTier": "goal"
+    },
+    {
+      "id": "order_stock_drink",
+      "npcId": "npc_changan_envoy",
+      "npcName": "长安使者",
+      "demand": [
+        {
+          "itemId": "drink_08_silu_yanyin",
+          "quantity": 1
+        }
+      ],
+      "reward": {
+        "coins": 270,
+        "codexExp": 6
+      },
+      "stockOnly": true,
+      "weight": 0,
+      "unlock": "available_when_producible",
+      "dialogue": "故友难得聚齐，今夜就用这席酒为他接风。",
+      "priceBand": "goal",
+      "requiredGeneratorCategories": [
+        "drink"
+      ],
+      "orderType": "rareCaravan",
+      "orderTier": "goal"
+    },
+    {
+      "id": "order_stock_meat",
+      "npcId": "npc_uighur_herder",
+      "npcName": "回鹘牧民",
+      "demand": [
+        {
+          "itemId": "meat_08_shangdui_zhiyangyan",
+          "quantity": 1
+        }
+      ],
+      "reward": {
+        "coins": 287,
+        "codexExp": 6
+      },
+      "stockOnly": true,
+      "weight": 0,
+      "unlock": "available_when_producible",
+      "dialogue": "赶羊的伙计刚到，来一席炙羊宴，咱们一起吃。",
+      "priceBand": "goal",
+      "requiredGeneratorCategories": [
+        "meat"
+      ],
+      "orderType": "rareCaravan",
+      "orderTier": "goal"
     },
     {
       "id": "order_019_sogdian_huma_laojiang",
@@ -924,6 +1117,34 @@
       "orderTier": "quick"
     },
     {
+      "id": "order_story_rain_rumi",
+      "npcId": "npc_dunhuang_woman",
+      "npcName": "孟氏",
+      "demand": [
+        {
+          "itemId": "dairy_02_rumi",
+          "quantity": 1
+        }
+      ],
+      "reward": {
+        "coins": 10,
+        "codexExp": 2
+      },
+      "weight": 0,
+      "storyMeal": "夜雨乳糜",
+      "oneTime": true,
+      "unlock": "available_when_producible",
+      "dialogue": "雨下得急，给檐下的孩子盛一碗热乳糜吧。",
+      "chapter": 2,
+      "orderType": "repairMain",
+      "contentSource": "handcrafted",
+      "orderTier": "repairMain",
+      "requiredGeneratorCategories": [
+        "dairy"
+      ],
+      "priceBand": "quick"
+    },
+    {
       "id": "order_024_lantern_continuation",
       "npcId": "npc_sogdian_merchant",
       "npcName": "粟特胡商",
@@ -942,8 +1163,10 @@
         "codexExp": 6
       },
       "weight": 0,
+      "storyMeal": "除夕百味宴",
+      "oneTime": true,
       "unlock": "available_when_producible",
-      "dialogue": "最后再留一盏灯的吃食。油饼配乳糜，走过这条街的人都会记住流沙驿。",
+      "dialogue": "除夕百味宴，给风雪里赶回来的伙计留一张油胡饼、两碗乳糜。",
       "priceBand": "regular",
       "requiredGeneratorCategories": [
         "mill",

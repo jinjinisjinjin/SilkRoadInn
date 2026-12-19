@@ -179,7 +179,7 @@ export function analyzeCheckpoint(checkpoint, { coinTarget = 1440, trials = 100 
   for (const name of ["generatorItemId", "buildConfiguredGeneratorItems", "migrateLegacyGeneratorId", "isGeneratorPiece",
     "highestOwnedGeneratorLevel", "orderUnlockConditionMet", "orderDemandLinesUnlocked", "orderProgressConditionsMet",
     "dairyIntroductionAllows", "isOrderEligible", "orderItemCoinValue", "calculatedOrderCoinReward", "orderPricingBand",
-    "orderMatchesBand", "rollVisibleOrderTarget", "missingVisibleOrderBandId", "nextStoryOrderId", "normalizeOrderArrivalSupport", "observeOrderArrivalOwnership", "missingFoodUnits", "canSupplyDairy", "createOrderArrivalSupportEvent", "effectiveBoardItemCount", "syncStoryOrderAvailability", "syncVisibleOrders",
+    "orderMatchesBand", "rollVisibleOrderTarget", "missingVisibleOrderBandId", "repairConditions", "nextStoryOrderId", "normalizeOrderArrivalSupport", "observeOrderArrivalOwnership", "missingFoodUnits", "canSupplyDairy", "createOrderArrivalSupportEvent", "effectiveBoardItemCount", "syncStoryOrderAvailability", "syncVisibleOrders",
     "getOrder", "currentOrderCoinReward", "recordRecentOrder", "progressedOrderCandidates", "pickOrder"]) runInContext(sourceFunction(name), context);
   context.byId = new Map([...items, ...context.buildConfiguredGeneratorItems(generators)].map((item) => [item.id, item]));
   const originalHighest = context.highestOwnedGeneratorLevel;

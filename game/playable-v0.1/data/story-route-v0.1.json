@@ -47,10 +47,7 @@
             "repairs": [
               "02"
             ],
-            "coins": 810,
-            "orders": [
-              "order_011_dunhuang_woman_lubing"
-            ]
+            "coins": 810
           }
         },
         {
@@ -66,10 +63,7 @@
             "repairs": [
               "04"
             ],
-            "coins": 1080,
-            "orders": [
-              "order_005_monk_humabing"
-            ]
+            "coins": 1080
           }
         }
       ]
@@ -92,10 +86,7 @@
             "repairs": [
               "11"
             ],
-            "coins": 1880,
-            "orders": [
-              "order_014_musician_youhubing"
-            ]
+            "coins": 1880
           }
         },
         {
@@ -111,10 +102,7 @@
             "repairs": [
               "03"
             ],
-            "coins": 1880,
-            "orders": [
-              "order_004_changan_lubing"
-            ]
+            "coins": 1880
           }
         },
         {
@@ -132,7 +120,7 @@
             ],
             "coins": 1990,
             "orders": [
-              "order_006_camel_worker_youhubing"
+              "order_story_rain_rumi"
             ]
           }
         },
@@ -149,10 +137,7 @@
             "repairs": [
               "06"
             ],
-            "coins": 1990,
-            "orders": [
-              "order_007_persian_attendant_congchi"
-            ]
+            "coins": 1990
           }
         },
         {
@@ -168,10 +153,7 @@
             "repairs": [
               "15"
             ],
-            "coins": 2110,
-            "orders": [
-              "order_008_uighur_yangrou"
-            ]
+            "coins": 2110
           }
         },
         {
@@ -188,10 +170,7 @@
             "repairs": [
               "16"
             ],
-            "coins": 2230,
-            "orders": [
-              "order_009_mystery_suibing"
-            ]
+            "coins": 2230
           }
         }
       ]
@@ -214,10 +193,7 @@
             "repairs": [
               "17-18"
             ],
-            "coins": 2390,
-            "orders": [
-              "order_010_caravan_gulouzi"
-            ]
+            "coins": 2390
           }
         },
         {
@@ -233,10 +209,7 @@
             "repairs": [
               "07"
             ],
-            "coins": 2520,
-            "orders": [
-              "order_015_monk_rumi"
-            ]
+            "coins": 2520
           }
         },
         {
@@ -252,10 +225,7 @@
             "repairs": [
               "08"
             ],
-            "coins": 2520,
-            "orders": [
-              "order_016_uighur_milk"
-            ]
+            "coins": 2520
           }
         },
         {
@@ -271,10 +241,7 @@
             "repairs": [
               "09"
             ],
-            "coins": 2650,
-            "orders": [
-              "order_017_temple_laojiang"
-            ]
+            "coins": 2650
           }
         },
         {
@@ -290,10 +257,7 @@
             "repairs": [
               "10"
             ],
-            "coins": 2650,
-            "orders": [
-              "order_018_traveler_lubing_rumi"
-            ]
+            "coins": 2650
           }
         },
         {
@@ -310,10 +274,7 @@
             "repairs": [
               "12"
             ],
-            "coins": 2770,
-            "orders": [
-              "order_019_sogdian_huma_laojiang"
-            ]
+            "coins": 2770
           }
         }
       ]
@@ -336,10 +297,7 @@
             "repairs": [
               "13-14"
             ],
-            "coins": 3130,
-            "orders": [
-              "order_lv4_south_shed_stocking"
-            ]
+            "coins": 3130
           }
         },
         {
@@ -355,10 +313,7 @@
             "repairs": [
               "19"
             ],
-            "coins": 3130,
-            "orders": [
-              "order_lv4_central_market_feast"
-            ]
+            "coins": 3130
           }
         },
         {
@@ -376,10 +331,7 @@
             "repairs": [
               "20"
             ],
-            "coins": 3260,
-            "orders": [
-              "order_lv4_south_street_trade"
-            ]
+            "coins": 3260
           }
         },
         {
@@ -395,10 +347,7 @@
             "repairs": [
               "21-23"
             ],
-            "coins": 3260,
-            "orders": [
-              "order_021_lanes_continuation"
-            ]
+            "coins": 3260
           }
         },
         {
@@ -414,10 +363,7 @@
             "repairs": [
               "24"
             ],
-            "coins": 3400,
-            "orders": [
-              "order_022_shed_continuation"
-            ]
+            "coins": 3400
           }
         },
         {
@@ -433,10 +379,7 @@
             "repairs": [
               "25"
             ],
-            "coins": 3400,
-            "orders": [
-              "order_023_court_continuation"
-            ]
+            "coins": 3400
           }
         },
         {

@@ -20,12 +20,16 @@ const c = createContext({ Math: math, byId: new Map(), state: {
 for (const name of ['generatorItemId', 'buildConfiguredGeneratorItems', 'migrateLegacyGeneratorId', 'isGeneratorPiece',
   'highestOwnedGeneratorLevel', 'orderUnlockConditionMet', 'orderDemandLinesUnlocked', 'orderProgressConditionsMet',
   'dairyIntroductionAllows', 'isOrderEligible', 'orderItemCoinValue', 'calculatedOrderCoinReward',
-  'orderPricingBand', 'orderMatchesBand', 'getOrder', 'nextStoryOrderId', 'progressedOrderCandidates', 'pickOrder']) {
+  'orderPricingBand', 'orderMatchesBand', 'getOrder', 'repairConditions', 'nextStoryOrderId', 'progressedOrderCandidates', 'pickOrder']) {
   const start = app.indexOf(`function ${name}(`), end = app.indexOf('\n}\n', start);
   assert.ok(start >= 0 && end > start, name); runInContext(app.slice(start, end + 2), c);
 }
 c.byId = new Map([...read('items').items, ...c.buildConfiguredGeneratorItems(generators)].map(item => [item.id, item]));
 const main = c.getOrder('order_010_caravan_gulouzi'), mastery = c.getOrder('order_mastery_mill');
+assert.equal(c.nextStoryOrderId(), null, 'The upper hall must not wait for an upgraded mill');
+assert.equal(c.pickOrder('goal')?.id, mastery.id, 'Mastery remains available without a story gate');
+// Also guard the generic high-tier prerequisite path with a synthetic gated recipe.
+c.state.progressionConfig = { milestones: [{ id: 'fixture', innLevel: 6, conditions: { completedOrderIds: [main.id] } }] };
 assert.equal(c.nextStoryOrderId(), main.id);
 assert.equal(c.orderDemandLinesUnlocked(main), false, 'Lv8 requires the missing Lv6 generator');
 assert.equal(c.isOrderEligible(mastery), true, 'Lv5 mill with 80 line orders can serve mastery');

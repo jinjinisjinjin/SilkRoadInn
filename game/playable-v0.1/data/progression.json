@@ -35,9 +35,7 @@
       "speaker": "敦煌女店客",
       "npcId": "npc_dunhuang_woman",
       "unlock": {
-        "completedOrderIds": [
-          "order_011_dunhuang_woman_lubing"
-        ]
+        "completedOrders": 1
       },
       "text": "你这炉饼有旧驿站的味道。门帘若换亮些，路过的人远远就知道这里还开着门。"
     },
@@ -49,9 +47,6 @@
       "unlock": {
         "completedRepairs": [
           "tutorial_complete"
-        ],
-        "completedOrderIds": [
-          "order_011_dunhuang_woman_lubing"
         ]
       },
       "text": "案板稳了，炉膛也顺了。再把后厨分出干湿两处，往后做奶食、香料饼才不乱。"
@@ -64,9 +59,6 @@
       "unlock": {
         "completedRepairs": [
           "kitchen_repair"
-        ],
-        "completedOrderIds": [
-          "order_005_monk_humabing"
         ]
       },
       "text": "食谱记下来，不只是为了买卖。许多人走过沙州，只留下一点吃食和话音，也该有人替他们存着。"
@@ -169,9 +161,6 @@
       "conditions": {
         "completedRepairs": [
           "tutorial_complete"
-        ],
-        "completedOrderIds": [
-          "order_011_dunhuang_woman_lubing"
         ]
       },
       "rewards": {},
@@ -227,9 +216,6 @@
       "conditions": {
         "completedRepairs": [
           "kitchen_repair"
-        ],
-        "completedOrderIds": [
-          "order_005_monk_humabing"
         ]
       },
       "rewards": {
@@ -289,9 +275,6 @@
       "conditions": {
         "completedRepairs": [
           "codex_first_phase"
-        ],
-        "completedOrderIds": [
-          "order_014_musician_youhubing"
         ]
       },
       "rewards": {
@@ -357,9 +340,6 @@
       "conditions": {
         "completedRepairs": [
           "lv2_front_feast"
-        ],
-        "completedOrderIds": [
-          "order_004_changan_lubing"
         ]
       },
       "rewards": {
@@ -427,7 +407,7 @@
           "lv2_west_market"
         ],
         "completedOrderIds": [
-          "order_006_camel_worker_youhubing"
+          "order_story_rain_rumi"
         ]
       },
       "rewards": {
@@ -493,9 +473,6 @@
       "conditions": {
         "completedRepairs": [
           "lv2_flower_rack"
-        ],
-        "completedOrderIds": [
-          "order_007_persian_attendant_congchi"
         ]
       },
       "rewards": {
@@ -561,9 +538,6 @@
       "conditions": {
         "completedRepairs": [
           "lv2_north_shop"
-        ],
-        "completedOrderIds": [
-          "order_008_uighur_yangrou"
         ]
       },
       "rewards": {
@@ -630,9 +604,6 @@
       "conditions": {
         "completedRepairs": [
           "lv2_south_shop"
-        ],
-        "completedOrderIds": [
-          "order_009_mystery_suibing"
         ]
       },
       "rewards": {
@@ -699,9 +670,6 @@
       "conditions": {
         "completedRepairs": [
           "lv2_well"
-        ],
-        "completedOrderIds": [
-          "order_010_caravan_gulouzi"
         ]
       },
       "rewards": {
@@ -767,9 +735,6 @@
       "conditions": {
         "completedRepairs": [
           "lv3_upper_hall"
-        ],
-        "completedOrderIds": [
-          "order_015_monk_rumi"
         ]
       },
       "rewards": {
@@ -835,9 +800,6 @@
       "conditions": {
         "completedRepairs": [
           "lv3_north_court"
-        ],
-        "completedOrderIds": [
-          "order_016_uighur_milk"
         ]
       },
       "rewards": {
@@ -897,9 +859,6 @@
       "conditions": {
         "completedRepairs": [
           "lv3_west_gate"
-        ],
-        "completedOrderIds": [
-          "order_017_temple_laojiang"
         ]
       },
       "rewards": {
@@ -959,9 +918,6 @@
       "conditions": {
         "completedRepairs": [
           "lv3_east_court"
-        ],
-        "completedOrderIds": [
-          "order_018_traveler_lubing_rumi"
         ]
       },
       "rewards": {
@@ -1022,9 +978,6 @@
       "conditions": {
         "completedRepairs": [
           "lv3_garden"
-        ],
-        "completedOrderIds": [
-          "order_019_sogdian_huma_laojiang"
         ]
       },
       "rewards": {
@@ -1084,9 +1037,6 @@
       "conditions": {
         "completedRepairs": [
           "lv3_watchtower"
-        ],
-        "completedOrderIds": [
-          "order_lv4_south_shed_stocking"
         ]
       },
       "rewards": {
@@ -1148,9 +1098,6 @@
       "conditions": {
         "completedRepairs": [
           "lv4_south_shed"
-        ],
-        "completedOrderIds": [
-          "order_lv4_central_market_feast"
         ]
       },
       "rewards": {
@@ -1212,9 +1159,6 @@
       "conditions": {
         "completedRepairs": [
           "lv4_central_market"
-        ],
-        "completedOrderIds": [
-          "order_lv4_south_street_trade"
         ]
       },
       "rewards": {
@@ -1274,9 +1218,6 @@
       "conditions": {
         "completedRepairs": [
           "lv4_south_street"
-        ],
-        "completedOrderIds": [
-          "order_021_lanes_continuation"
         ]
       },
       "rewards": {
@@ -1336,9 +1277,6 @@
       "conditions": {
         "completedRepairs": [
           "lv4_lanes"
-        ],
-        "completedOrderIds": [
-          "order_022_shed_continuation"
         ]
       },
       "rewards": {
@@ -1398,9 +1336,6 @@
       "conditions": {
         "completedRepairs": [
           "lv4_east_shed"
-        ],
-        "completedOrderIds": [
-          "order_023_court_continuation"
         ]
       },
       "rewards": {

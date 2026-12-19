@@ -81,9 +81,19 @@ for (const [chapterIndex, chapter] of route.chapters.entries()) {
 
 const menuNode = nodes.find((node) => node.pointId === "11");
 if (!menuNode || menuNode.ordinal !== 3) errors.push("Point 11 must be the third repair node in Chapter 1.");
-if (!same(menuNode?.requires?.repairs, ["04"]) || !same(menuNode?.requires?.orders, ["order_005_monk_humabing"])) {
-  errors.push("Point 11 must follow point 04 and the monk's胡麻饼 order.");
+const expectedMeals = [
+  ["tutorial_complete", "order_001_guard_lubing"],
+  ["lv2_flower_rack", "order_story_rain_rumi"],
+  ["lv4_lantern_city", "order_024_lantern_continuation"],
+];
+const meals = nodes.flatMap(node => (node.requires?.orders ?? []).map(id => [node.milestoneId, id]));
+if (!same(meals, expectedMeals)) errors.push("Only the first cake, rainy night and New Year's banquet require a delivery.");
+if (!same(menuNode?.requires?.repairs, ["04"])) errors.push("The menu must follow the kitchen.");
+for (const [,id] of expectedMeals.slice(1)) {
+  const order = orders.orders.find(entry => entry.id === id);
+  if (!order?.oneTime || order.weight !== 0 || !order.storyMeal) errors.push(`Story meal must not appear in random refills: ${id}`);
 }
+if (progression.stories.some(story => story.unlock.completedOrderIds?.length)) errors.push("Archive entries must not depend on retired repair orders.");
 if (nodes[0]?.requires?.completedOrders !== 1) errors.push("The first repair must wait until one order is delivered.");
 if (nodes.slice(1).some((node) => node.requires?.completedOrders)) {
   errors.push("Later repairs must not require an order count.");
@@ -130,7 +140,10 @@ if (migratedMenuDone.storyRoute?.menuOnWall !== "reviewed") errors.push("Complet
 if (!migratedMenuDone.storyRoute?.completedRoutePointIds?.includes("11")) errors.push("Completed point 11 save must retain route completion.");
 if (migratedMenuPending.storyRoute?.menuOnWall !== "gated") errors.push("Incomplete point 11 save must keep menuOnWall gated.");
 if (migratedMenuPending.storyRoute?.completedRoutePointIds?.includes("11")) errors.push("Incomplete point 11 save must not complete or unlock point 11 early.");
-if (migratedMenuPending.storyRoute?.menuOnWallReview?.current?.unlocked) errors.push("Incomplete point 11 must remain gated until the monk's胡麻饼 order is complete.");
+if (!migratedMenuPending.storyRoute?.menuOnWallReview?.current?.unlocked) errors.push("Completed kitchen should allow the menu without serving the monk.");
+const noKitchen = migrateStoryRouteSave({ completedRepairs: ["tutorial_complete"], repairs: ["02"] }, route, migration);
+if (noKitchen.storyRoute.menuOnWallReview.current.unlocked) errors.push("Existing saves cannot skip the kitchen.");
+
 
 if (errors.length) {
   console.error("Story route validation failed:\n- " + errors.join("\n- "));
@@ -138,4 +151,4 @@ if (errors.length) {
 }
 
 console.log(`Story route validation passed: ${nodes.length} repair nodes, 10 inn levels, 4 volumes, 20 narrative chapters.`);
-console.log("Migration samples passed: canonical volume counts 3/6/6/7; point 11 order gate preserved; resources unchanged.");
+console.log("Migration samples passed: canonical volume counts 3/6/6/7; three story meals, menu follows kitchen; resources unchanged.");
