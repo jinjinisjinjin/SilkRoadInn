@@ -1,0 +1,22 @@
+{
+  "status": "draft-not-submitted",
+  "ownerSelections": {
+    "confirmedAt": "2026-12-03",
+    "distributionCountries": ["HK", "TW", "SG"],
+    "targetAgeGroups": ["13-15", "16-17", "18+"],
+    "audienceDescription": "13岁及以上的休闲玩家",
+    "gameplayLanguages": ["zh-CN"]
+  },
+  "locales": {
+    "zh-CN": {
+      "title": "丝路食肆",
+      "shortDescription": "合成丝路美食，接待往来旅人，逐步修缮属于你的客栈。",
+      "fullDescription": "在沙州城外，重新点亮一间旧驿站。\n\n从一份麦面剂开始，把食材两两合成，制作胡饼与沿途风味；完成旅人的订单，积攒铜币，逐步修缮客栈。\n\n• 合成食物：使用不同器具，发现新的菜品。\n• 接待旅人：根据订单制作食物，领取经营资源。\n• 修缮驿站：恢复旧日烟火，阅读章节剧情与丝路见闻。\n• 收纳与取舍：利用行囊、仓库和道具安排棋盘空间。\n\n当前测试版本提供简体中文，无广告和应用内购买。无需登录即可游玩，进度自动保存在本机；也可选择注册邮箱账号，联网同步云存档，并在其他设备登录同一账号恢复已同步的进度。账号功能需要能够连接 Firebase 服务的网络。清除应用数据或卸载可能丢失尚未同步的本机进度。"
+    },
+    "en-US": {
+      "title": "Silk Road Inn",
+      "shortDescription": "Merge dishes, serve travelers, and restore an inn along the Silk Road.",
+      "fullDescription": "This test version is available in Simplified Chinese.\n\nBring a forgotten roadside inn back to life. Merge ingredients into regional dishes, fulfill travelers' orders, earn coins, and restore the inn one place at a time.\n\n• Discover new dishes through two-item merging.\n• Serve travelers and use order rewards to renovate your inn.\n• Follow the chapter story and explore notes about the Silk Road.\n• Organize your board with inventory, storage, and tools.\n\nNo ads or in-app purchases are included in this test version. Play without an account and save progress locally, or create an optional email account to sync your save online and restore synced progress by signing into the same account on another device. Account features require a network connection to Firebase services. Uninstalling the app or clearing its data may erase local progress that has not been synced."
+    }
+  }
+}
